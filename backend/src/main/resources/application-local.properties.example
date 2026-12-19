@@ -1,0 +1,6 @@
+# Copy this file to application-local.properties (git-ignored) and set your local credentials
+spring.datasource.url=jdbc:postgresql://localhost:5432/parihara_db
+spring.datasource.username=postgres
+spring.datasource.password=CHANGE_ME
+# Optional dev admin seed password on startup:
+# parihara.seed.admin-password=CHANGE_ME

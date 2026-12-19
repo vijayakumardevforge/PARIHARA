@@ -1,0 +1,23 @@
+# Compiled / build outputs
+target/
+**/target/
+node_modules/
+dist/
+build/
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Office temp lock files
+~$*
+~$*.docx
+
+# Local secrets & logs
+*.log
+.env
+.env.*
+**/application-local.properties

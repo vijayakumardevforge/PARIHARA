@@ -1,0 +1,320 @@
+{
+  "info": {
+    "name": "Parihara Backend REST API",
+    "description": "Backend API collection for Parihara (Java / Spring Boot / PostgreSQL). Zero payment gateways or OTP.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8085" },
+    { "key": "token", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "campaignId", "value": "1" },
+    { "key": "categoryId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth & Account",
+      "item": [
+        {
+          "name": "Register User (Donor + Recipient)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('token', pm.response.json().token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Priya\",\n  \"email\": \"priya@example.com\",\n  \"password\": \"Password@123\",\n  \"phone\": \"9876543210\",\n  \"roles\": [\"DONOR\", \"RECIPIENT\"]\n}"
+            }
+          }
+        },
+        {
+          "name": "Login User",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('token', pm.response.json().token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"priya@example.com\",\n  \"password\": \"Password@123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/users/me"
+          }
+        },
+        {
+          "name": "Update Roles (Donor / Recipient)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/users/me/roles",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roles\": [\"DONOR\", \"RECIPIENT\"]\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Categories & Public Discovery",
+      "item": [
+        {
+          "name": "List Active Categories",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/categories"
+          }
+        },
+        {
+          "name": "Browse Active Campaigns",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/campaigns?page=0&size=12"
+          }
+        },
+        {
+          "name": "Get Campaign Details (Triple-Gated)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/campaigns/{{campaignId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Recipient Campaigns & Progress",
+      "item": [
+        {
+          "name": "Create Campaign Draft",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('campaignId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/campaigns",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": {{categoryId}},\n  \"title\": \"Semester Fee Assistance\",\n  \"purpose\": \"University tuition fees\",\n  \"description\": \"Support needed for final year engineering exam and tuition fees.\",\n  \"targetAmount\": 25000.00,\n  \"deadline\": \"2027-02-28\",\n  \"consentShareDetails\": true,\n  \"contactPhone\": \"9876543210\",\n  \"contactEmail\": \"priya@example.com\",\n  \"bankAccountHolder\": \"Priya M\",\n  \"bankAccountNumber\": \"123456789012\",\n  \"bankIfsc\": \"SBIN0001234\",\n  \"bankName\": \"State Bank of India\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Upload Verification Document",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/campaigns/{{campaignId}}/documents?docType=IDENTITY",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": "" }]
+            }
+          }
+        },
+        {
+          "name": "Submit Campaign for Admin Review",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/campaigns/{{campaignId}}/submit"
+          }
+        },
+        {
+          "name": "Update Received Amount Manually",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/campaigns/{{campaignId}}/progress",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 5000.00,\n  \"mode\": \"INCREMENT\",\n  \"acknowledgementNote\": \"Confirmed bank transfer from donor\"\n}"
+            }
+          }
+        },
+        {
+          "name": "My Campaigns (Recipient)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/campaigns/my"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Donor Acknowledgements & Complaints",
+      "item": [
+        {
+          "name": "Record Donor Support Acknowledgement",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/campaigns/{{campaignId}}/acknowledgements",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 5000.00,\n  \"acknowledgementNote\": \"Transferred directly outside Parihara\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Campaign Support History",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/campaigns/{{campaignId}}/acknowledgements"
+          }
+        },
+        {
+          "name": "Donor Supported Campaigns",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/donor/supported-campaigns"
+          }
+        },
+        {
+          "name": "Report Suspicious Campaign",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/campaigns/{{campaignId}}/complaints",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Document verification check\",\n  \"details\": \"Please re-verify the submitted fee receipt.\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Admin Verification, Moderation & Audit",
+      "item": [
+        {
+          "name": "List Pending Campaigns",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/campaigns?status=PENDING_REVIEW"
+          }
+        },
+        {
+          "name": "Start Admin Review",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/campaigns/{{campaignId}}/start-review"
+          }
+        },
+        {
+          "name": "Approve Campaign",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/admin/campaigns/{{campaignId}}/decision",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"APPROVE\",\n  \"remarks\": \"Identity and fee documents verified\",\n  \"autoActivate\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Platform Statistics",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/stats"
+          }
+        },
+        {
+          "name": "Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/audit-logs"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Notifications",
+      "item": [
+        {
+          "name": "Get My Notifications",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/notifications"
+          }
+        },
+        {
+          "name": "Mark All Notifications Read",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/notifications/read-all"
+          }
+        }
+      ]
+    }
+  ]
+}
