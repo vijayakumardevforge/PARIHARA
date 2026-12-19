@@ -74,7 +74,7 @@ public class AdminDashboardService {
 
     @Transactional(readOnly = true)
     public Page<UserProfileResponse> listUsers(String q, int page, int size) {
-        String search = q != null && !q.isBlank() ? q.trim() : null;
+        String search = q != null ? q.trim() : "";
         return userRepository.searchUsers(search, PageRequest.of(page, size))
                 .map(authAndUserService::toProfile);
     }

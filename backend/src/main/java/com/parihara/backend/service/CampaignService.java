@@ -252,7 +252,7 @@ public class CampaignService {
         if (!PUBLIC_DISCOVERY_STATUSES.contains(targetStatus)) {
             throw new ForbiddenOperationException("Only ACTIVE, COMPLETED, or EXPIRED campaigns are publicly searchable");
         }
-        String q = trimOrNull(query);
+        String q = query != null ? query.trim() : "";
         return campaignRepository.searchPublicCampaigns(targetStatus, categoryId, q, PageRequest.of(page, size))
                 .map(this::toSummaryResponse);
     }

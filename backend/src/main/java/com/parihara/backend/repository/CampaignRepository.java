@@ -22,7 +22,7 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
             SELECT c FROM Campaign c
             WHERE c.status = :status
               AND (:categoryId IS NULL OR c.category.id = :categoryId)
-              AND (:q IS NULL OR LOWER(c.title) LIKE LOWER(CONCAT('%', :q, '%'))
+              AND (:q = '' OR LOWER(c.title) LIKE LOWER(CONCAT('%', :q, '%'))
                    OR LOWER(c.purpose) LIKE LOWER(CONCAT('%', :q, '%'))
                    OR LOWER(c.description) LIKE LOWER(CONCAT('%', :q, '%')))
             ORDER BY c.createdAt DESC
