@@ -57,6 +57,8 @@ export function CampaignDetailsPage() {
   const [reportSaving, setReportSaving] = useState(false);
 
   const [viewingDoc, setViewingDoc] = useState(null);
+  const [consentSaving, setConsentSaving] = useState(false);
+  const [consentErr, setConsentErr] = useState('');
 
   const loadData = async () => {
     setLoading(true);
@@ -179,6 +181,19 @@ export function CampaignDetailsPage() {
       setAckMsg({ type: 'error', text: getApiError(err) });
     } finally {
       setAckSaving(false);
+    }
+  };
+
+  const handleToggleConsent = async (nextConsent) => {
+    setConsentErr('');
+    setConsentSaving(true);
+    try {
+      await campaignApi.updateConsent(id, nextConsent);
+      await loadData();
+    } catch (err) {
+      setConsentErr(getApiError(err, 'Unable to update sharing consent. Ensure contact and bank/UPI details are complete.'));
+    } finally {
+      setConsentSaving(false);
     }
   };
 
@@ -591,6 +606,20 @@ export function CampaignDetailsPage() {
                       <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                       <span>Contact &amp; bank details are shared per the recipient&apos;s explicit consent.</span>
                     </div>
+
+                    {isOwner && ['APPROVED', 'ACTIVE'].includes(campaign.status) && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm btn-block btn-rect"
+                          disabled={consentSaving}
+                          onClick={() => handleToggleConsent(false)}
+                        >
+                          {consentSaving ? 'Updating...' : 'Hide Contact & Bank Details'}
+                        </button>
+                        {consentErr && <div className="notice-error">{consentErr}</div>}
+                      </>
+                    )}
                   </>
                 ) : !isAuthenticated ? (
                   <div style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
@@ -614,6 +643,19 @@ export function CampaignDetailsPage() {
                         ? 'This campaign is no longer accepting new direct support.'
                         : 'The recipient has not enabled contact/bank sharing consent or the campaign is not active.'}
                     </p>
+                    {isOwner && ['APPROVED', 'ACTIVE'].includes(campaign.status) && !campaign.consentShareDetails && (
+                      <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <button
+                          type="button"
+                          className="btn btn-navy btn-sm btn-block btn-rect"
+                          disabled={consentSaving}
+                          onClick={() => handleToggleConsent(true)}
+                        >
+                          {consentSaving ? 'Enabling...' : 'Enable Sharing Consent'}
+                        </button>
+                        {consentErr && <div className="notice-error">{consentErr}</div>}
+                      </div>
+                    )}
                   </div>
                 )}
 

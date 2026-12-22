@@ -853,6 +853,15 @@ export function AdminDashboard() {
             </div>
           )}
 
+          {!reviewDetail.consentShareDetails && (
+            <div className="notice-amber" style={{ marginBottom: 14 }}>
+              <span>
+                <strong>Sharing Consent is OFF:</strong> Even if you approve this campaign, Donors will see{' '}
+                <strong>Details Not Shared</strong> and cannot send support until the recipient enables Contact &amp; Bank sharing consent.
+              </span>
+            </div>
+          )}
+
           <div style={{ marginBottom: 16 }}>
             <h4 style={{ margin: '0 0 8px', color: 'var(--navy)' }}>Documents ({reviewDetail.documents?.length || 0})</h4>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

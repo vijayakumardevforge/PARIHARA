@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, Info } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getApiError } from '../api/client';
 import { BrandLogo } from '../components/BrandLogo';
@@ -14,7 +14,6 @@ export function LoginPage() {
   const [showPwd, setShowPwd] = useState(false);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState('');
-  const [forgotNotice, setForgotNotice] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -111,15 +110,6 @@ export function LoginPage() {
           </div>
 
           {error && <div className="notice-error">{error}</div>}
-          {forgotNotice && (
-            <div className="notice-info">
-              <Info size={16} style={{ flexShrink: 0, marginTop: 2, color: 'var(--forest)' }} />
-              <span>
-                Parihara does not use OTP or automated email resets in this MVP. Please contact an
-                Admin for account recovery assistance.
-              </span>
-            </div>
-          )}
 
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div className="form-group">
@@ -170,7 +160,7 @@ export function LoginPage() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
+            <div style={{ display: 'flex', alignItems: 'center', fontSize: 13 }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer', color: 'var(--text-secondary)' }}>
                 <input
                   type="checkbox"
@@ -179,20 +169,6 @@ export function LoginPage() {
                 />
                 Remember Me
               </label>
-              <button
-                type="button"
-                onClick={() => setForgotNotice((v) => !v)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--forest)',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  fontSize: 13,
-                }}
-              >
-                Forgot Password?
-              </button>
             </div>
 
             <button type="submit" className="btn btn-navy btn-lg btn-rect btn-block" disabled={submitting}>

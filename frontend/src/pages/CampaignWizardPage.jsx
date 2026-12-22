@@ -140,14 +140,14 @@ export function CampaignWizardPage() {
     return Object.keys(errs).length === 0;
   };
 
-  const buildPayload = () => ({
+  const buildPayload = (overrideConsent = null) => ({
     categoryId: Number(form.categoryId),
     title: form.title.trim(),
     purpose: form.purpose.trim(),
     description: form.description.trim(),
     targetAmount: Number(form.targetAmount),
     deadline: form.deadline,
-    consentShareDetails: Boolean(form.consentShareDetails),
+    consentShareDetails: overrideConsent !== null ? Boolean(overrideConsent) : Boolean(form.consentShareDetails),
     contactPhone: form.contactPhone.trim() || null,
     contactEmail: form.contactEmail.trim() || null,
     bankAccountHolder: form.bankAccountHolder.trim() || null,
@@ -157,7 +157,7 @@ export function CampaignWizardPage() {
     upiId: form.upiId.trim() || null,
   });
 
-  const saveDraft = async (silent = false) => {
+  const saveDraft = async (silent = false, overrideConsent = null) => {
     if (!validateBasicStep()) {
       setStep(1);
       return null;
@@ -168,9 +168,9 @@ export function CampaignWizardPage() {
     try {
       let saved;
       if (campaignId) {
-        saved = await campaignApi.update(campaignId, buildPayload());
+        saved = await campaignApi.update(campaignId, buildPayload(overrideConsent));
       } else {
-        saved = await campaignApi.create(buildPayload());
+        saved = await campaignApi.create(buildPayload(overrideConsent));
         setCampaignId(saved.id);
       }
       setStatus(saved.status);
@@ -242,7 +242,20 @@ export function CampaignWizardPage() {
       setError('Please complete contact info and all bank details before enabling disclosure consent.');
       return;
     }
-    const saved = await saveDraft(true);
+    let consentToSave = form.consentShareDetails;
+    if (['DRAFT', 'CHANGES_REQUESTED'].includes(status) && !form.consentShareDetails) {
+      if (!hasConsentDetails()) {
+        setError('Please complete Contact info (Step 2) and Bank or UPI details (Step 3), then enable Sharing Consent below so Donors can support this campaign once approved.');
+        return;
+      }
+      const enableNow = window.confirm(
+        'Sharing Consent is currently OFF.\n\nWithout enabling it, Donors will see "Details Not Shared" and cannot view your bank/UPI details or log support claims even after Admin approval.\n\nClick OK to enable Sharing Consent and submit now, or Cancel to stay on Step 5.'
+      );
+      if (!enableNow) return;
+      consentToSave = true;
+      setField('consentShareDetails', true);
+    }
+    const saved = await saveDraft(true, consentToSave);
     if (!saved) return;
     if (['DRAFT', 'CHANGES_REQUESTED'].includes(saved.status)) {
       const allDocs = docs.length > 0 ? docs : saved.documents || [];
@@ -743,6 +756,15 @@ export function CampaignWizardPage() {
                   </div>
                 </div>
               </label>
+
+              {!form.consentShareDetails && (
+                <div className="notice-amber">
+                  <AlertTriangle size={17} style={{ flexShrink: 0 }} />
+                  <span>
+                    If this consent checkbox remains unchecked, Donors will see <strong>Details Not Shared</strong> and will not be able to send support or log claims even after Admin approves your campaign.
+                  </span>
+                </div>
+              )}
 
               {form.consentShareDetails && !hasConsentDetails() && (
                 <div className="notice-amber">
