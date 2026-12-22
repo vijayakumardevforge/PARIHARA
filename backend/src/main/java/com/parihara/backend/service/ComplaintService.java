@@ -46,6 +46,11 @@ public class ComplaintService {
     public ComplaintResponse submitComplaint(User reporter, Long campaignId, ComplaintRequest req) {
         Campaign c = campaignRepository.findById(campaignId)
                 .orElseThrow(() -> new ResourceNotFoundException("Campaign not found"));
+        if (c.getStatus() != CampaignStatus.ACTIVE
+                && c.getStatus() != CampaignStatus.COMPLETED
+                && c.getStatus() != CampaignStatus.EXPIRED) {
+            throw new BadRequestException("Complaints can only be submitted for publicly visible campaigns");
+        }
         if (c.getRecipient().getId().equals(reporter.getId())) {
             throw new BadRequestException("Cannot report your own campaign");
         }

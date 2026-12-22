@@ -3,6 +3,8 @@ package com.parihara.backend.controller;
 import com.parihara.backend.dto.SupportDtos.DonorAcknowledgementRequest;
 import com.parihara.backend.dto.SupportDtos.ProgressUpdateRequest;
 import com.parihara.backend.dto.SupportDtos.SupportUpdateResponse;
+import com.parihara.backend.dto.SupportDtos.VerifyClaimOutcomeResponse;
+import com.parihara.backend.dto.SupportDtos.VerifySupportClaimRequest;
 import com.parihara.backend.entity.User;
 import com.parihara.backend.security.CurrentUserProvider;
 import com.parihara.backend.service.SupportProgressService;
@@ -51,5 +53,18 @@ public class SupportController {
     public ResponseEntity<List<SupportUpdateResponse>> listAcknowledgements(@PathVariable Long id) {
         User viewer = currentUserProvider.getOptionalUser().orElse(null);
         return ResponseEntity.ok(supportProgressService.listCampaignAcknowledgements(id, viewer));
+    }
+
+    @PostMapping("/acknowledgements/{supportId}/verify")
+    @PreAuthorize("hasRole('RECIPIENT')")
+    public ResponseEntity<VerifyClaimOutcomeResponse> verifyAcknowledgement(
+            @PathVariable Long id,
+            @PathVariable Long supportId,
+            @Valid @RequestBody VerifySupportClaimRequest req
+    ) {
+        User recipient = currentUserProvider.requireCurrentUser();
+        return ResponseEntity.ok(
+                supportProgressService.verifyDonorAcknowledgement(recipient, id, supportId, req.confirmReceived())
+        );
     }
 }

@@ -11,6 +11,7 @@ import java.util.List;
 public interface SupportUpdateRepository extends JpaRepository<SupportUpdate, Long> {
     List<SupportUpdate> findByCampaignIdOrderByCreatedAtDesc(Long campaignId);
     List<SupportUpdate> findByUserIdAndEnteredByRoleOrderByCreatedAtDesc(Long userId, EnteredByRole role);
+    List<SupportUpdate> findByCampaignRecipientIdAndEnteredByRoleOrderByCreatedAtDesc(Long recipientId, EnteredByRole role);
 
     @Query("SELECT COUNT(DISTINCT s.user.id) FROM SupportUpdate s WHERE s.campaign.id = :campaignId AND s.enteredByRole = 'DONOR'")
     long countDistinctDonorsByCampaignId(@Param("campaignId") Long campaignId);

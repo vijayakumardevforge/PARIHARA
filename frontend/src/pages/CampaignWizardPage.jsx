@@ -16,7 +16,17 @@ import { Navbar } from '../components/Navbar';
 import { PrivateDocViewerModal } from '../components/Modal';
 import { campaignApi, categoryApi } from '../api/services';
 import { getApiError, getFieldErrors } from '../api/client';
-import { getTomorrowIso } from '../utils/format';
+import { getTodayLocalIso, getTomorrowIso } from '../utils/format';
+
+const NON_EDITABLE_STATUSES = [
+  'PENDING_REVIEW',
+  'UNDER_REVIEW',
+  'REJECTED',
+  'COMPLETED',
+  'EXPIRED',
+  'CANCELLED',
+  'SUSPENDED',
+];
 
 const STEPS = [
   { id: 1, label: 'Basic Info' },
@@ -52,9 +62,10 @@ export function CampaignWizardPage() {
     bankAccountNumber: '',
     bankIfsc: '',
     bankName: '',
+    upiId: '',
   });
 
-  const [docType, setDocType] = useState('IMAGE');
+  const [docType, setDocType] = useState('IDENTITY');
   const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
@@ -95,6 +106,7 @@ export function CampaignWizardPage() {
           bankAccountNumber: ownerDetails.bankAccountNumber || '',
           bankIfsc: ownerDetails.bankIfsc || '',
           bankName: ownerDetails.bankName || '',
+          upiId: ownerDetails.upiId || '',
         });
       })
       .catch((err) => {
@@ -120,7 +132,7 @@ export function CampaignWizardPage() {
     if (!form.categoryId) errs.categoryId = 'Category is required';
     if (!form.targetAmount || Number(form.targetAmount) < 1) errs.targetAmount = 'Target must be at least ₹1';
     if (!form.deadline) errs.deadline = 'Deadline is required';
-    else if (form.deadline <= new Date().toISOString().slice(0, 10)) {
+    else if (form.deadline <= getTodayLocalIso()) {
       errs.deadline = 'Deadline must be a future date';
     }
     if (!form.description.trim()) errs.description = 'Description is required';
@@ -142,6 +154,7 @@ export function CampaignWizardPage() {
     bankAccountNumber: form.bankAccountNumber.trim() || null,
     bankIfsc: form.bankIfsc.trim() || null,
     bankName: form.bankName.trim() || null,
+    upiId: form.upiId.trim() || null,
   });
 
   const saveDraft = async (silent = false) => {
@@ -173,7 +186,7 @@ export function CampaignWizardPage() {
     }
   };
 
-  const handleFileUpload = async (e) => {
+  const handleFileUpload = async (e, overrideType = null) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setError('');
@@ -186,9 +199,10 @@ export function CampaignWizardPage() {
       targetId = saved.id;
     }
 
+    const activeType = overrideType || docType;
     setUploading(true);
     try {
-      const uploaded = await campaignApi.uploadDocument(targetId, docType, file);
+      const uploaded = await campaignApi.uploadDocument(targetId, activeType, file);
       setDocs((prev) => [uploaded, ...prev]);
       setSuccess(`Uploaded ${uploaded.fileName} (${uploaded.docType}).`);
     } catch (err) {
@@ -198,6 +212,8 @@ export function CampaignWizardPage() {
       e.target.value = '';
     }
   };
+
+  const latestUpiQrDoc = docs.find((d) => d.docType === 'UPI_QR');
 
   const handleNext = async () => {
     if (step === 1 && !validateBasicStep()) return;
@@ -209,10 +225,33 @@ export function CampaignWizardPage() {
     setStep((s) => Math.min(5, s + 1));
   };
 
+  const hasConsentDetails = () => {
+    const hasContact = Boolean(form.contactPhone.trim() || form.contactEmail.trim());
+    const hasBank = Boolean(
+      form.bankAccountHolder.trim() &&
+      form.bankAccountNumber.trim() &&
+      form.bankIfsc.trim() &&
+      form.bankName.trim()
+    );
+    const hasUpi = Boolean(form.upiId.trim() || latestUpiQrDoc);
+    return hasContact && (hasBank || hasUpi);
+  };
+
   const handleSubmitForReview = async () => {
+    if (form.consentShareDetails && !hasConsentDetails()) {
+      setError('Please complete contact info and all bank details before enabling disclosure consent.');
+      return;
+    }
     const saved = await saveDraft(true);
     if (!saved) return;
     if (['DRAFT', 'CHANGES_REQUESTED'].includes(saved.status)) {
+      const allDocs = docs.length > 0 ? docs : saved.documents || [];
+      if (!allDocs.some((d) => d.docType === 'IDENTITY')) {
+        setError('Please upload an IDENTITY verification document (ID proof) in Step 4 before submitting for Admin review.');
+        setStep(4);
+        setDocType('IDENTITY');
+        return;
+      }
       setSaving(true);
       try {
         await campaignApi.submit(saved.id);
@@ -236,7 +275,32 @@ export function CampaignWizardPage() {
     );
   }
 
+  if (isEdit && NON_EDITABLE_STATUSES.includes(status)) {
+    return (
+      <div style={{ minHeight: '100vh', paddingBottom: 60 }}>
+        <Navbar minimal />
+        <div className="container" style={{ maxWidth: 640, paddingTop: 48 }}>
+          <div className="card card-padded" style={{ textAlign: 'center' }}>
+            <h2 style={{ color: 'var(--navy)', marginTop: 0 }}>Campaign Cannot Be Edited</h2>
+            <p style={{ color: 'var(--text-secondary)' }}>
+              This campaign is currently in <strong>{status}</strong> status and cannot be modified here.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 18 }}>
+              <Link to={`/campaigns/${campaignId}`} className="btn btn-outline btn-rect">
+                View Campaign
+              </Link>
+              <Link to="/recipient" className="btn btn-navy btn-rect">
+                Back to Dashboard
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const isLiveEdit = isEdit && ['APPROVED', 'ACTIVE'].includes(status);
+  const canUploadDocs = ['DRAFT', 'CHANGES_REQUESTED'].includes(status);
 
   return (
     <div style={{ minHeight: '100vh', paddingBottom: 60 }}>
@@ -272,7 +336,7 @@ export function CampaignWizardPage() {
             })}
           </div>
 
-          <h1 style={{ margin: '0 0 4px', fontSize: 24, fontWeight: 800, color: 'var(--navy)' }}>
+          <h1 className="section-title section-title-accent" style={{ margin: '0 0 4px', fontSize: 24 }}>
             {isEdit ? 'Edit Campaign' : 'Create Campaign'}
           </h1>
           <p style={{ margin: '0 0 20px', fontSize: 14, color: 'var(--text-secondary)' }}>
@@ -463,6 +527,72 @@ export function CampaignWizardPage() {
                   />
                 </div>
               </div>
+
+              {/* Optional UPI Info (Static Information Only — No Payment Handling) */}
+              <div
+                style={{
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 16,
+                  background: 'var(--surface-alt)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--navy)' }}>
+                    Additional UPI Info (Optional)
+                  </div>
+                  <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    Provide your UPI ID or upload a static UPI QR code image if you have one. Parihara
+                    does not manage or process UPI transactions — this is shared strictly as optional
+                    reference info under the triple-gate rule.
+                  </p>
+                </div>
+
+                <div className="form-grid-2" style={{ alignItems: 'end' }}>
+                  <div className="form-group">
+                    <label className="form-label">UPI ID (Optional)</label>
+                    <input
+                      className="form-input"
+                      maxLength={100}
+                      placeholder="e.g. name@okaxis / 9876543210@ybl"
+                      value={form.upiId}
+                      onChange={(e) => setField('upiId', e.target.value)}
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label">UPI QR Code Image (Optional)</label>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <label
+                        className={`btn btn-outline btn-sm btn-rect ${!canUploadDocs ? 'disabled' : ''}`}
+                        style={{ cursor: !canUploadDocs ? 'not-allowed' : uploading ? 'wait' : 'pointer' }}
+                      >
+                        <Upload size={14} />
+                        {uploading ? 'Uploading...' : latestUpiQrDoc ? 'Replace QR Image' : 'Upload QR Image'}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          style={{ display: 'none' }}
+                          onChange={(e) => handleFileUpload(e, 'UPI_QR')}
+                          disabled={uploading || !canUploadDocs}
+                        />
+                      </label>
+                      {latestUpiQrDoc && (
+                        <button
+                          type="button"
+                          className="btn btn-navy btn-sm btn-rect"
+                          onClick={() => setViewingDoc(latestUpiQrDoc)}
+                        >
+                          Preview QR ({latestUpiQrDoc.fileName})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
@@ -472,11 +602,22 @@ export function CampaignWizardPage() {
               <div className="notice-info">
                 <ShieldCheck size={17} style={{ flexShrink: 0, marginTop: 2 }} />
                 <span>
-                  Files are stored directly in PostgreSQL (no cloud storage). <strong>IMAGE</strong>{' '}
-                  is public on active campaigns; <strong>IDENTITY</strong>, <strong>MEDICAL</strong>,
-                  and <strong>FINANCIAL</strong> files are strictly private to you and Admins.
+                  Files are stored in PostgreSQL (no cloud storage). <strong>IDENTITY (Required)</strong>,{' '}
+                  <strong>MEDICAL</strong>, and <strong>FINANCIAL</strong> proof stay private to you and Admins.{' '}
+                  Use <strong>IMAGE</strong> only for a campaign cover photo — do <strong>not</strong> upload
+                  IDs or certificates under IMAGE because IMAGE is shown publicly on campaign cards.
                 </span>
               </div>
+
+              {!canUploadDocs && (
+                <div className="notice-amber">
+                  <AlertTriangle size={17} style={{ flexShrink: 0 }} />
+                  <span>
+                    New document uploads are locked while this campaign is <strong>{status}</strong>.
+                    Only campaigns in Draft or Changes Requested status can upload files.
+                  </span>
+                </div>
+              )}
 
               <div
                 style={{
@@ -485,33 +626,44 @@ export function CampaignWizardPage() {
                   padding: 24,
                   textAlign: 'center',
                   background: 'var(--surface-alt)',
+                  opacity: canUploadDocs ? 1 : 0.6,
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
-                  {['IMAGE', 'IDENTITY', 'MEDICAL', 'FINANCIAL'].map((t) => (
+                  {[
+                    { key: 'IDENTITY', label: 'IDENTITY (Private Required)' },
+                    { key: 'MEDICAL', label: 'MEDICAL (Private)' },
+                    { key: 'FINANCIAL', label: 'FINANCIAL (Private)' },
+                    { key: 'IMAGE', label: 'IMAGE (Public Cover)' },
+                    { key: 'UPI_QR', label: 'UPI_QR (Private QR)' },
+                  ].map((t) => (
                     <button
-                      key={t}
+                      key={t.key}
                       type="button"
-                      onClick={() => setDocType(t)}
-                      className={`btn btn-sm btn-rect ${docType === t ? 'btn-navy' : 'btn-outline'}`}
+                      onClick={() => setDocType(t.key)}
+                      className={`btn btn-sm btn-rect ${docType === t.key ? 'btn-navy' : 'btn-outline'}`}
+                      disabled={!canUploadDocs}
                     >
-                      {t === 'IMAGE' ? <ImageIcon size={14} /> : <FileText size={14} />} {t}
+                      {t.key === 'IMAGE' || t.key === 'UPI_QR' ? <ImageIcon size={14} /> : <FileText size={14} />} {t.label}
                     </button>
                   ))}
                 </div>
-                <label className="btn btn-orange btn-rect" style={{ cursor: uploading ? 'wait' : 'pointer' }}>
+                <label
+                  className={`btn btn-orange btn-rect ${!canUploadDocs ? 'disabled' : ''}`}
+                  style={{ cursor: !canUploadDocs ? 'not-allowed' : uploading ? 'wait' : 'pointer' }}
+                >
                   <Upload size={16} />
                   {uploading ? 'Uploading...' : `Upload ${docType} File (Max 10MB)`}
                   <input
                     type="file"
-                    accept={docType === 'IMAGE' ? 'image/jpeg,image/png,image/webp' : 'application/pdf,image/jpeg,image/png'}
+                    accept={docType === 'IMAGE' || docType === 'UPI_QR' ? 'image/jpeg,image/png,image/webp' : 'application/pdf,image/jpeg,image/png'}
                     style={{ display: 'none' }}
                     onChange={handleFileUpload}
-                    disabled={uploading}
+                    disabled={uploading || !canUploadDocs}
                   />
                 </label>
                 <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-                  {docType === 'IMAGE' ? 'Allowed: JPG, PNG, WEBP' : 'Allowed: PDF, JPG, PNG'}
+                  {docType === 'IMAGE' || docType === 'UPI_QR' ? 'Allowed: JPG, PNG, WEBP' : 'Allowed: PDF, JPG, PNG'}
                 </p>
               </div>
 
@@ -554,15 +706,23 @@ export function CampaignWizardPage() {
           {/* STEP 5: Privacy & Submit */}
           {step === 5 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="notice-amber">
+                <ShieldCheck size={17} style={{ flexShrink: 0 }} />
+                <span>
+                  <strong>Mandatory Admin Verification:</strong> Submitted campaigns stay hidden from Donors
+                  until an Admin verifies your <strong>IDENTITY</strong> proof and supporting documents.
+                </span>
+              </div>
+
               <label
                 style={{
                   display: 'flex',
                   alignItems: 'flex-start',
                   gap: 12,
                   padding: 16,
-                  border: '1.5px solid var(--border-strong)',
+                  border: form.consentShareDetails ? '1.5px solid var(--forest)' : '1.5px solid var(--border-strong)',
                   borderRadius: 14,
-                  background: form.consentShareDetails ? 'var(--green-soft)' : '#fff',
+                  background: form.consentShareDetails ? 'var(--sage-soft)' : '#fff',
                   cursor: 'pointer',
                 }}
               >
@@ -583,6 +743,16 @@ export function CampaignWizardPage() {
                   </div>
                 </div>
               </label>
+
+              {form.consentShareDetails && !hasConsentDetails() && (
+                <div className="notice-amber">
+                  <AlertTriangle size={17} style={{ flexShrink: 0 }} />
+                  <span>
+                    Contact phone or email plus bank details (or optional UPI details) are required
+                    before enabling consent.
+                  </span>
+                </div>
+              )}
 
               <div className="card" style={{ padding: 16, background: 'var(--surface-alt)', fontSize: 13.5 }}>
                 <div style={{ fontWeight: 700, color: 'var(--navy)', marginBottom: 8 }}>Summary</div>

@@ -26,10 +26,17 @@ export function LoginPage() {
     }
     setSubmitting(true);
     try {
-      const res = await login({ email: email.trim(), password });
+      const res = await login({ email: email.trim(), password }, remember);
       const roles = res.user?.roles || [];
       const from = location.state?.from;
-      if (from) {
+      const canAccessFrom =
+        from &&
+        ((from.startsWith('/admin') && roles.includes('ADMIN')) ||
+          (from.startsWith('/recipient') && roles.includes('RECIPIENT')) ||
+          (from.startsWith('/donor') && roles.includes('DONOR')) ||
+          (!from.startsWith('/admin') && !from.startsWith('/recipient') && !from.startsWith('/donor')));
+
+      if (canAccessFrom) {
         navigate(from, { replace: true });
       } else if (roles.includes('ADMIN')) {
         navigate('/admin', { replace: true });
@@ -48,15 +55,24 @@ export function LoginPage() {
   return (
     <div className="auth-page">
       <div className="auth-card">
-        {/* Left warm photo panel */}
+        {/* Left Humanitarian Photo Panel */}
         <div className="auth-visual-photo">
-          <img src="/images/login-heart.jpg" alt="Hands gently holding a red heart" />
+          <img src="/images/login-heart.jpg" alt="Hands gently holding a heart" />
           <div
             style={{
               position: 'absolute',
-              top: 24,
-              left: 24,
-              background: 'rgba(255,255,255,0.92)',
+              inset: 0,
+              background: 'linear-gradient(180deg, rgba(13,41,34,0.38) 0%, rgba(13,41,34,0.12) 50%, rgba(13,41,34,0.62) 100%)',
+              pointerEvents: 'none',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              top: 22,
+              left: 22,
+              background: 'rgba(252, 249, 242, 0.96)',
+              border: '1px solid var(--border)',
               padding: '8px 14px',
               borderRadius: 999,
             }}
@@ -65,23 +81,39 @@ export function LoginPage() {
               <BrandLogo size="sm" />
             </Link>
           </div>
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 24,
+              left: 24,
+              right: 24,
+              color: '#F7F2E8',
+            }}
+          >
+            <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#E88727', fontWeight: 700, marginBottom: 4 }}>
+              Safe &amp; Transparent
+            </div>
+            <div style={{ fontSize: 14, lineHeight: 1.45, color: 'rgba(247, 242, 232, 0.92)' }}>
+              Direct donor–recipient connection with mandatory admin verification and zero platform fees.
+            </div>
+          </div>
         </div>
 
-        {/* Right form panel */}
+        {/* Right Form Panel */}
         <div className="auth-form-panel">
           <div>
-            <h1 style={{ margin: '0 0 6px', fontSize: 28, fontWeight: 800, color: 'var(--navy)' }}>
-              Welcome Back!
+            <h1 style={{ margin: '0 0 6px', fontSize: 28, fontWeight: 700, color: 'var(--forest)', letterSpacing: '-0.02em' }}>
+              Welcome Back
             </h1>
             <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14.5 }}>
-              Login to your Parihara account (email &amp; password — no OTP required).
+              Sign in to your Parihara account using your email and password.
             </p>
           </div>
 
           {error && <div className="notice-error">{error}</div>}
           {forgotNotice && (
             <div className="notice-info">
-              <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+              <Info size={16} style={{ flexShrink: 0, marginTop: 2, color: 'var(--forest)' }} />
               <span>
                 Parihara does not use OTP or automated email resets in this MVP. Please contact an
                 Admin for account recovery assistance.
@@ -153,7 +185,7 @@ export function LoginPage() {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: 'var(--navy)',
+                  color: 'var(--forest)',
                   fontWeight: 600,
                   cursor: 'pointer',
                   fontSize: 13,
@@ -170,7 +202,7 @@ export function LoginPage() {
 
           <p style={{ margin: 0, textAlign: 'center', fontSize: 13.5, color: 'var(--text-secondary)' }}>
             Don&apos;t have an account?{' '}
-            <Link to="/register" style={{ color: 'var(--navy)', fontWeight: 700 }}>
+            <Link to="/register" style={{ color: 'var(--orange-hover)', fontWeight: 700 }}>
               Register
             </Link>
           </p>

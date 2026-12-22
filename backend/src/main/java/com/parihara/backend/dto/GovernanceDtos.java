@@ -78,7 +78,9 @@ public final class GovernanceDtos {
             Map<String, Long> campaignsByStatus,
             BigDecimal totalActiveTargetAmount,
             BigDecimal totalReportedReceivedAmount,
-            long openComplaints
+            long openComplaints,
+            long totalDonors,
+            long totalRecipients
     ) {}
 
     public record AccountStatusUpdateRequest(

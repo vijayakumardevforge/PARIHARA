@@ -1,15 +1,34 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar } from 'lucide-react';
+import { Calendar, Users } from 'lucide-react';
 import { StatusBadge, VerifiedBadge, CategoryPill } from './Badges';
-import { formatDate, formatINR, getCategoryFallbackImage, getProgressPercent } from '../utils/format';
+import {
+  formatDate,
+  formatINR,
+  getCategoryFallbackImage,
+  getDaysRemaining,
+  getProgressPercent,
+} from '../utils/format';
 import { getDocumentUrl } from '../api/client';
 
 export function CampaignCard({ campaign, buttonVariant = 'orange', imageDocId = null }) {
   const pct = getProgressPercent(campaign.reportedReceivedAmount, campaign.targetAmount);
-  const imgSrc = imageDocId
-    ? getDocumentUrl(imageDocId)
+  const resolvedImageId = imageDocId ?? campaign.imageDocId ?? null;
+  const imgSrc = resolvedImageId
+    ? getDocumentUrl(resolvedImageId)
     : getCategoryFallbackImage(campaign.categoryName);
+
+  const daysLeft = getDaysRemaining(campaign.deadline);
+  const deadlineLabel =
+    daysLeft === null
+      ? formatDate(campaign.deadline)
+      : daysLeft > 1
+        ? `${daysLeft} Days Left`
+        : daysLeft === 1
+          ? '1 Day Left'
+          : daysLeft === 0
+            ? 'Ends Today'
+            : formatDate(campaign.deadline);
 
   return (
     <article className="campaign-card">
@@ -38,24 +57,31 @@ export function CampaignCard({ campaign, buttonVariant = 'orange', imageDocId = 
         <p className="campaign-card-purpose">{campaign.purpose}</p>
 
         <div className="campaign-card-progress">
-          <div className="progress-track">
-            <div className="progress-fill" style={{ width: `${pct}%` }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="progress-track" style={{ flex: 1 }}>
+              <div className="progress-fill" style={{ width: `${pct}%` }} />
+            </div>
+            <strong style={{ color: 'var(--forest)', fontSize: 12.5 }}>{pct}%</strong>
           </div>
           <div className="campaign-card-amounts">
             <span>
               <strong>{formatINR(campaign.reportedReceivedAmount)}</strong> / {formatINR(campaign.targetAmount)}
             </span>
-            <strong style={{ color: '#0f3a63' }}>{pct}%</strong>
           </div>
         </div>
 
         <div className="campaign-card-footer">
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <Calendar size={14} /> {formatDate(campaign.deadline)}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <Calendar size={13} /> {deadlineLabel}
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <Users size={13} /> {campaign.supporterCount ?? 0}
+            </span>
+          </div>
           <Link
             to={`/campaigns/${campaign.id}`}
-            className={`btn btn-sm ${buttonVariant === 'navy' ? 'btn-navy btn-rect' : 'btn-orange'}`}
+            className={`btn btn-sm btn-rect ${buttonVariant === 'navy' ? 'btn-navy' : 'btn-orange'}`}
           >
             View Details
           </Link>

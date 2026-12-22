@@ -10,35 +10,72 @@ export function Navbar({ minimal = false }) {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const goToSection = (sectionId) => {
+    if (location.pathname === '/') {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      navigate(`/#${sectionId}`);
+    }
+  };
+
   return (
     <header className="navbar">
       <div className="container navbar-inner">
-        <Link to="/" aria-label="Parihara Home">
+        <Link to={isAuthenticated ? primaryDashboardPath() : '/'} aria-label="Parihara Home">
           <BrandLogo />
         </Link>
 
-        <nav className="nav-links" aria-label="Primary">
-          <Link to="/" className={`nav-link ${location.pathname === '/' ? 'active' : ''}`}>
-            Home
-          </Link>
-          <a href="/#explore" className="nav-link">
-            Explore Campaigns
-          </a>
-          <a href="/#how-it-works" className="nav-link">
-            How It Works
-          </a>
-          <a href="/#about" className="nav-link">
-            About Us
-          </a>
-        </nav>
+        {isAuthenticated ? (
+          <nav className="nav-links" aria-label="Primary">
+            <Link to={primaryDashboardPath()} className="nav-link active">
+              Dashboard
+            </Link>
+          </nav>
+        ) : (
+          <nav className="nav-links" aria-label="Primary">
+            <Link to="/" className={`nav-link ${location.pathname === '/' ? 'active' : ''}`}>
+              Home
+            </Link>
+            <a
+              href="/#explore"
+              className="nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                goToSection('explore');
+              }}
+            >
+              Explore Campaigns
+            </a>
+            <a
+              href="/#how-it-works"
+              className="nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                goToSection('how-it-works');
+              }}
+            >
+              How It Works
+            </a>
+            <a
+              href="/#about"
+              className="nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                goToSection('about');
+              }}
+            >
+              About Us
+            </a>
+          </nav>
+        )}
 
         <div className="nav-actions">
-          {!minimal && (
+          {!minimal && !isAuthenticated && (
             <button
               type="button"
               className="icon-btn"
               title="Search campaigns"
-              onClick={() => navigate('/#explore')}
+              onClick={() => goToSection('explore')}
             >
               <Search size={17} />
             </button>
@@ -72,7 +109,7 @@ export function Navbar({ minimal = false }) {
               <Link to="/register" className="btn btn-outline btn-sm">
                 Register
               </Link>
-              <Link to="/recipient/campaigns/new" className="btn btn-orange btn-sm">
+              <Link to="/recipient/campaigns/new" className="btn btn-navy btn-sm">
                 Start a Campaign
               </Link>
             </>

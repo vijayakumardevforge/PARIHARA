@@ -22,7 +22,7 @@ import { StatusBadge, VerifiedBadge, CategoryPill } from '../components/Badges';
 import { Modal, PrivateDocViewerModal } from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { campaignApi } from '../api/services';
-import { getApiError, getDocumentUrl } from '../api/client';
+import { fetchDocumentBlobUrl, getApiError, getDocumentUrl } from '../api/client';
 import {
   formatDate,
   formatINR,
@@ -33,20 +33,23 @@ import {
 
 export function CampaignDetailsPage() {
   const { id } = useParams();
-  const { isAuthenticated, user, hasRole } = useAuth();
+  const { isAuthenticated, user, hasRole, primaryDashboardPath } = useAuth();
 
   const [campaign, setCampaign] = useState(null);
   const [acks, setAcks] = useState([]);
   const [activeImgIdx, setActiveImgIdx] = useState(0);
+  const [authImgUrls, setAuthImgUrls] = useState({});
+  const [upiQrBlobUrl, setUpiQrBlobUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState('');
 
   // Modals
   const [showAckModal, setShowAckModal] = useState(false);
-  const [ackForm, setAckForm] = useState({ amount: '', acknowledgementNote: '' });
+  const [ackForm, setAckForm] = useState({ amount: '', acknowledgementNote: '', confirmedTransfer: false });
   const [ackMsg, setAckMsg] = useState({ type: '', text: '' });
   const [ackSaving, setAckSaving] = useState(false);
+  const [claimFeedback, setClaimFeedback] = useState({ type: '', text: '' });
 
   const [showReportModal, setShowReportModal] = useState(false);
   const [reportForm, setReportForm] = useState({ reason: '', details: '' });
@@ -76,6 +79,69 @@ export function CampaignDetailsPage() {
     loadData();
   }, [id, isAuthenticated]);
 
+  useEffect(() => {
+    if (!campaign || !isAuthenticated) {
+      setAuthImgUrls({});
+      return;
+    }
+    const isPublicStatus = ['ACTIVE', 'COMPLETED', 'EXPIRED'].includes(campaign.status);
+    const imgs = (campaign.documents || []).filter((d) => d.docType === 'IMAGE');
+    if (isPublicStatus || imgs.length === 0) {
+      setAuthImgUrls({});
+      return;
+    }
+    let mounted = true;
+    const createdUrls = [];
+    Promise.all(
+      imgs.slice(0, 4).map(async (img) => {
+        try {
+          const { url } = await fetchDocumentBlobUrl(img.id);
+          createdUrls.push(url);
+          return [img.id, url];
+        } catch {
+          return null;
+        }
+      })
+    ).then((pairs) => {
+      if (!mounted) {
+        createdUrls.forEach((u) => URL.revokeObjectURL(u));
+        return;
+      }
+      const next = {};
+      pairs.filter(Boolean).forEach(([docId, url]) => {
+        next[docId] = url;
+      });
+      setAuthImgUrls(next);
+    });
+    return () => {
+      mounted = false;
+      createdUrls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [campaign, isAuthenticated]);
+
+  useEffect(() => {
+    const qrDocId = campaign?.directSupportDetails?.upiQrDocId;
+    if (!qrDocId || !isAuthenticated) {
+      setUpiQrBlobUrl('');
+      return;
+    }
+    let mounted = true;
+    let created = '';
+    fetchDocumentBlobUrl(qrDocId)
+      .then(({ url }) => {
+        created = url;
+        if (mounted) setUpiQrBlobUrl(url);
+        else URL.revokeObjectURL(url);
+      })
+      .catch(() => {
+        if (mounted) setUpiQrBlobUrl('');
+      });
+    return () => {
+      mounted = false;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [campaign?.directSupportDetails?.upiQrDocId, isAuthenticated]);
+
   const handleCopy = (label, value) => {
     navigator.clipboard?.writeText(value);
     setCopied(label);
@@ -85,6 +151,10 @@ export function CampaignDetailsPage() {
   const handleRecordSupport = async (e) => {
     e.preventDefault();
     setAckMsg({ type: '', text: '' });
+    if (!ackForm.confirmedTransfer) {
+      setAckMsg({ type: 'error', text: 'Please confirm that you already transferred this amount outside Parihara.' });
+      return;
+    }
     if (!ackForm.amount || Number(ackForm.amount) <= 0) {
       setAckMsg({ type: 'error', text: 'Enter an amount greater than 0.' });
       return;
@@ -97,9 +167,9 @@ export function CampaignDetailsPage() {
       });
       setAckMsg({
         type: 'success',
-        text: 'Self-reported support recorded (marked as unverified). Thank you!',
+        text: 'Support claim submitted! The recipient will verify your transfer in their bank account.',
       });
-      setAckForm({ amount: '', acknowledgementNote: '' });
+      setAckForm({ amount: '', acknowledgementNote: '', confirmedTransfer: false });
       setTimeout(() => {
         setShowAckModal(false);
         setAckMsg({ type: '', text: '' });
@@ -109,6 +179,21 @@ export function CampaignDetailsPage() {
       setAckMsg({ type: 'error', text: getApiError(err) });
     } finally {
       setAckSaving(false);
+    }
+  };
+
+  const handleVerifyClaimInline = async (item, confirmReceived) => {
+    const promptMsg = confirmReceived
+      ? `Confirm receiving ${formatINR(item.amount)} (${item.uniqueRef}) in your bank account?`
+      : `Reject & remove unverified claim ${item.uniqueRef} (${formatINR(item.amount)}) as not received?`;
+    if (!window.confirm(promptMsg)) return;
+    setClaimFeedback({ type: '', text: '' });
+    try {
+      const res = await campaignApi.verifyAcknowledgement(id, item.id, confirmReceived);
+      setClaimFeedback({ type: 'success', text: res.message });
+      loadData();
+    } catch (err) {
+      setClaimFeedback({ type: 'error', text: getApiError(err) });
     }
   };
 
@@ -158,8 +243,8 @@ export function CampaignDetailsPage() {
           <div className="card card-padded" style={{ textAlign: 'center' }}>
             <h2 style={{ color: 'var(--navy)', marginTop: 0 }}>Campaign Unavailable</h2>
             <p style={{ color: 'var(--text-secondary)' }}>{error || 'Campaign not found.'}</p>
-            <Link to="/" className="btn btn-navy">
-              <ArrowLeft size={16} /> Back to Campaigns
+            <Link to={isAuthenticated ? primaryDashboardPath() : '/'} className="btn btn-navy">
+              <ArrowLeft size={16} /> {isAuthenticated ? 'Back to Dashboard' : 'Back to Campaigns'}
             </Link>
           </div>
         </div>
@@ -172,11 +257,23 @@ export function CampaignDetailsPage() {
   const privateDocs = (campaign.documents || []).filter((d) => d.docType !== 'IMAGE');
   const isOwner = user && campaign.recipientId === user.id;
   const canRecordSupport =
-    isAuthenticated && hasRole('DONOR') && !isOwner && campaign.status === 'ACTIVE';
+    isAuthenticated &&
+    hasRole('DONOR') &&
+    !isOwner &&
+    campaign.status === 'ACTIVE' &&
+    campaign.verified &&
+    Boolean(campaign.directSupportDetails);
+
+  const resolveCampaignImgSrc = (imgDoc) => {
+    if (!imgDoc) return getCategoryFallbackImage(campaign.categoryName);
+    if (authImgUrls[imgDoc.id]) return authImgUrls[imgDoc.id];
+    const isPublicStatus = ['ACTIVE', 'COMPLETED', 'EXPIRED'].includes(campaign.status);
+    return isPublicStatus ? getDocumentUrl(imgDoc.id) : getCategoryFallbackImage(campaign.categoryName);
+  };
 
   const heroImgSrc =
     publicImages[activeImgIdx]
-      ? getDocumentUrl(publicImages[activeImgIdx].id)
+      ? resolveCampaignImgSrc(publicImages[activeImgIdx])
       : getCategoryFallbackImage(campaign.categoryName);
 
   const support = campaign.directSupportDetails;
@@ -187,7 +284,7 @@ export function CampaignDetailsPage() {
 
       <div className="container" style={{ paddingTop: 22 }}>
         <Link
-          to="/"
+          to={isAuthenticated ? primaryDashboardPath() : '/'}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -198,7 +295,7 @@ export function CampaignDetailsPage() {
             marginBottom: 16,
           }}
         >
-          <ArrowLeft size={16} /> Back to Campaigns
+          <ArrowLeft size={16} /> {isAuthenticated ? 'Back to Dashboard' : 'Back to Campaigns'}
         </Link>
 
         {/* Main 3-Column Hero Card */}
@@ -206,7 +303,7 @@ export function CampaignDetailsPage() {
           <div className="detail-grid">
             {/* Left: Image & Thumbnails */}
             <div>
-              <div style={{ position: 'relative', borderRadius: 14, overflow: 'hidden', height: 260, background: '#e6eef7' }}>
+              <div style={{ position: 'relative', borderRadius: 14, overflow: 'hidden', height: 260, background: 'var(--sage-soft)', border: '1px solid var(--border)' }}>
                 <img
                   src={heroImgSrc}
                   alt={campaign.title}
@@ -223,7 +320,7 @@ export function CampaignDetailsPage() {
               </div>
 
               {publicImages.length > 1 && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 10 }}>
+                <div className="detail-thumbs-grid">
                   {publicImages.slice(0, 4).map((img, i) => (
                     <button
                       key={img.id}
@@ -239,7 +336,7 @@ export function CampaignDetailsPage() {
                       }}
                     >
                       <img
-                        src={getDocumentUrl(img.id)}
+                        src={resolveCampaignImgSrc(img)}
                         alt={img.fileName}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />
@@ -256,7 +353,7 @@ export function CampaignDetailsPage() {
             {/* Center: Core Details & KPI Row */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <h1 style={{ margin: '0 0 6px', fontSize: 28, fontWeight: 800, color: 'var(--navy)' }}>
+                <h1 style={{ margin: '0 0 6px', fontSize: 28, fontWeight: 700, color: 'var(--forest)', letterSpacing: '-0.02em' }}>
                   {campaign.title}
                 </h1>
                 <p style={{ margin: 0, fontSize: 15, color: 'var(--text-secondary)' }}>
@@ -278,7 +375,7 @@ export function CampaignDetailsPage() {
                 <div className="kpi-mini">
                   <div
                     className="kpi-icon"
-                    style={{ width: 32, height: 32, margin: '0 auto', background: '#e6f0fb', color: '#0f3a63' }}
+                    style={{ width: 32, height: 32, margin: '0 auto', background: 'var(--sage-soft)', color: 'var(--forest)' }}
                   >
                     <IndianRupee size={16} />
                   </div>
@@ -288,7 +385,7 @@ export function CampaignDetailsPage() {
                 <div className="kpi-mini">
                   <div
                     className="kpi-icon"
-                    style={{ width: 32, height: 32, margin: '0 auto', background: '#e8f8ee', color: '#16a34a' }}
+                    style={{ width: 32, height: 32, margin: '0 auto', background: 'var(--green-soft)', color: 'var(--green)' }}
                   >
                     <CheckCircle2 size={16} />
                   </div>
@@ -298,7 +395,7 @@ export function CampaignDetailsPage() {
                 <div className="kpi-mini">
                   <div
                     className="kpi-icon"
-                    style={{ width: 32, height: 32, margin: '0 auto', background: '#f3e8ff', color: '#7c3aed' }}
+                    style={{ width: 32, height: 32, margin: '0 auto', background: 'var(--orange-soft)', color: 'var(--orange)' }}
                   >
                     <IndianRupee size={16} />
                   </div>
@@ -340,7 +437,7 @@ export function CampaignDetailsPage() {
                   border: '1px solid var(--border)',
                   borderRadius: 16,
                   padding: 18,
-                  background: 'var(--surface-alt)',
+                  background: 'var(--cream)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 12,
@@ -368,7 +465,7 @@ export function CampaignDetailsPage() {
                           style={{ padding: '2px 6px' }}
                           onClick={() => handleCopy('phone', support.contactPhone)}
                         >
-                          {copied === 'phone' ? <CheckCircle2 size={13} color="#16a34a" /> : <Copy size={13} />}
+                          {copied === 'phone' ? <CheckCircle2 size={13} color="var(--green)" /> : <Copy size={13} />}
                         </button>
                       </div>
                     )}
@@ -383,12 +480,12 @@ export function CampaignDetailsPage() {
                           style={{ padding: '2px 6px' }}
                           onClick={() => handleCopy('email', support.contactEmail)}
                         >
-                          {copied === 'email' ? <CheckCircle2 size={13} color="#16a34a" /> : <Copy size={13} />}
+                          {copied === 'email' ? <CheckCircle2 size={13} color="var(--green)" /> : <Copy size={13} />}
                         </button>
                       </div>
                     )}
 
-                    {(support.bankAccountNumber || support.bankIfsc) && (
+                    {(support.bankAccountNumber || support.bankIfsc || support.bankName || support.bankAccountHolder) && (
                       <div
                         style={{
                           background: '#fff',
@@ -415,7 +512,7 @@ export function CampaignDetailsPage() {
                               style={{ padding: '2px 5px' }}
                               onClick={() => handleCopy('acc', support.bankAccountNumber)}
                             >
-                              {copied === 'acc' ? <CheckCircle2 size={12} color="#16a34a" /> : <Copy size={12} />}
+                              {copied === 'acc' ? <CheckCircle2 size={12} color="var(--green)" /> : <Copy size={12} />}
                             </button>
                           </div>
                         )}
@@ -428,8 +525,63 @@ export function CampaignDetailsPage() {
                               style={{ padding: '2px 5px' }}
                               onClick={() => handleCopy('ifsc', support.bankIfsc)}
                             >
-                              {copied === 'ifsc' ? <CheckCircle2 size={12} color="#16a34a" /> : <Copy size={12} />}
+                              {copied === 'ifsc' ? <CheckCircle2 size={12} color="var(--green)" /> : <Copy size={12} />}
                             </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {(support.upiId || support.upiQrDocId) && (
+                      <div
+                        style={{
+                          background: '#fff',
+                          border: '1px solid var(--border)',
+                          borderRadius: 12,
+                          padding: 12,
+                          fontSize: 12.5,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, color: 'var(--navy)' }}>
+                          Optional UPI Info (Off-Platform Only)
+                        </div>
+                        {support.upiId && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <span style={{ wordBreak: 'break-all' }}>
+                              UPI ID: <strong>{support.upiId}</strong>
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ padding: '2px 5px', flexShrink: 0 }}
+                              onClick={() => handleCopy('upi', support.upiId)}
+                            >
+                              {copied === 'upi' ? <CheckCircle2 size={12} color="var(--green)" /> : <Copy size={12} />}
+                            </button>
+                          </div>
+                        )}
+                        {upiQrBlobUrl && (
+                          <div style={{ textAlign: 'center', paddingTop: 4 }}>
+                            <img
+                              src={upiQrBlobUrl}
+                              alt="Recipient UPI QR Code"
+                              style={{
+                                width: 170,
+                                height: 170,
+                                objectFit: 'contain',
+                                margin: '0 auto',
+                                borderRadius: 10,
+                                border: '1px solid var(--border)',
+                                background: '#fff',
+                                padding: 6,
+                              }}
+                            />
+                            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                              Static QR only — scan in your external app. Parihara does not process payments.
+                            </div>
                           </div>
                         )}
                       </div>
@@ -465,7 +617,7 @@ export function CampaignDetailsPage() {
                   </div>
                 )}
 
-                {isAuthenticated && !isOwner && (
+                {isAuthenticated && !isOwner && ['ACTIVE', 'COMPLETED', 'EXPIRED'].includes(campaign.status) && (
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
@@ -481,17 +633,12 @@ export function CampaignDetailsPage() {
         </div>
 
         {/* Lower Section: About + Disclaimer + Actions */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)',
-            gap: 22,
-            marginTop: 22,
-          }}
-        >
+        <div className="detail-lower-grid">
           <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <h2 style={{ margin: '0 0 10px', fontSize: 19, color: 'var(--navy)' }}>About This Campaign</h2>
+              <h2 className="section-title section-title-accent" style={{ margin: '0 0 12px', fontSize: 19 }}>
+                About This Campaign
+              </h2>
               <p style={{ margin: 0, fontSize: 14.5, color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>
                 {campaign.description}
               </p>
@@ -532,14 +679,51 @@ export function CampaignDetailsPage() {
               <span>{campaign.directSupportDisclaimer}</span>
             </div>
 
-            {canRecordSupport && (
-              <button
-                type="button"
-                className="btn btn-navy btn-lg btn-rect btn-block"
-                onClick={() => setShowAckModal(true)}
-              >
-                Record Support (Self-Reported)
-              </button>
+            {canRecordSupport ? (
+              <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--navy)' }}>
+                  How Direct Support Works:
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  1. Check the <strong>Admin Verified</strong> badge and copy the Recipient&apos;s bank/UPI details above.
+                  <br />
+                  2. Send directly via your external bank/UPI app, then log your transfer note below.
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-navy btn-lg btn-rect btn-block"
+                  onClick={() => setShowAckModal(true)}
+                >
+                  I Sent Money — Log Support Claim
+                </button>
+              </div>
+            ) : (
+              isAuthenticated &&
+              hasRole('DONOR') &&
+              !isOwner &&
+              campaign.status === 'ACTIVE' &&
+              !campaign.directSupportDetails && (
+                <div className="notice-amber">
+                  <Lock size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>
+                    Contact, bank, and UPI details are not shared by the recipient right now, so support
+                    claims cannot be logged.
+                  </span>
+                </div>
+              )
+            )}
+
+            {isAuthenticated && !isOwner && !hasRole('DONOR') && !hasRole('ADMIN') && campaign.status === 'ACTIVE' && (
+              <div className="notice-amber">
+                <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  Your account currently does not have the <strong>Donor</strong> role enabled.{' '}
+                  <Link to="/settings" style={{ fontWeight: 700, textDecoration: 'underline' }}>
+                    Enable Donor role in Profile &amp; Roles
+                  </Link>{' '}
+                  to record an off-platform support acknowledgement.
+                </span>
+              </div>
             )}
 
             {isOwner && (
@@ -553,11 +737,19 @@ export function CampaignDetailsPage() {
         {/* Support Acknowledgements History (Donor PII Masked) */}
         <div className="card card-padded" style={{ marginTop: 22 }}>
           <div className="section-header" style={{ marginBottom: 12 }}>
-            <h2 style={{ margin: 0, fontSize: 18, color: 'var(--navy)' }}>
+            <h2 className="section-title section-title-accent" style={{ margin: 0, fontSize: 18 }}>
               Self-Reported Support History
             </h2>
-            <span className="badge badge-muted">Donor PII Masked</span>
+            <span className="badge badge-muted">
+              {isOwner ? 'Sender Name Shown · Email/Phone Protected' : 'Donor PII Masked'}
+            </span>
           </div>
+
+          {claimFeedback.text && (
+            <div className={claimFeedback.type === 'error' ? 'notice-error' : 'notice-green'} style={{ marginBottom: 14 }}>
+              {claimFeedback.text}
+            </div>
+          )}
 
           {acks.length === 0 ? (
             <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14 }}>
@@ -574,6 +766,7 @@ export function CampaignDetailsPage() {
                     <th>Note</th>
                     <th>Status</th>
                     <th>When</th>
+                    {isOwner && campaign.status === 'ACTIVE' && <th>Recipient Action</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -589,6 +782,32 @@ export function CampaignDetailsPage() {
                         </span>
                       </td>
                       <td style={{ color: 'var(--text-muted)' }}>{timeAgo(item.createdAt)}</td>
+                      {isOwner && campaign.status === 'ACTIVE' && (
+                        <td>
+                          {item.enteredByRole === 'DONOR' && !item.verified ? (
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="btn btn-success btn-sm btn-rect"
+                                onClick={() => handleVerifyClaimInline(item, true)}
+                              >
+                                Confirm Received
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm btn-rect"
+                                onClick={() => handleVerifyClaimInline(item, false)}
+                              >
+                                Not Received
+                              </button>
+                            </div>
+                          ) : item.verified ? (
+                            <span style={{ fontSize: 12, color: 'var(--green-dark)', fontWeight: 600 }}>Verified</span>
+                          ) : (
+                            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>—</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -600,13 +819,13 @@ export function CampaignDetailsPage() {
 
       {/* Record Support Modal */}
       {showAckModal && (
-        <Modal title="Record Support (Self-Reported)" onClose={() => setShowAckModal(false)}>
+        <Modal title="Log Off-Platform Support Claim" onClose={() => setShowAckModal(false)}>
           <div className="notice-info" style={{ marginBottom: 16 }}>
             <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
             <span>
-              Use this form only <strong>after</strong> transferring directly to the recipient
-              outside Parihara. Entries are marked <strong>Unverified</strong> and your personal
-              identity stays masked.
+              Submit this form <strong>only after</strong> transferring money externally using the
+              Recipient&apos;s bank/contact details. Your entry stays <strong>Unverified</strong> until
+              the Recipient checks their bank and confirms receipt.
             </span>
           </div>
 
@@ -631,22 +850,33 @@ export function CampaignDetailsPage() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Note (Optional)</label>
+              <label className="form-label">Transfer Reference / Note (Recommended for verification)</label>
               <textarea
                 rows={3}
                 maxLength={500}
                 className="form-textarea"
-                placeholder="e.g. Transferred via direct bank transfer outside Parihara"
+                placeholder="e.g. Sent via NEFT/IMPS — UTR ref 44192011"
                 value={ackForm.acknowledgementNote}
                 onChange={(e) => setAckForm((f) => ({ ...f, acknowledgementNote: e.target.value }))}
               />
             </div>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, cursor: 'pointer', color: 'var(--text)' }}>
+              <input
+                type="checkbox"
+                checked={ackForm.confirmedTransfer}
+                onChange={(e) => setAckForm((f) => ({ ...f, confirmedTransfer: e.target.checked }))}
+                style={{ marginTop: 3 }}
+              />
+              <span>
+                I confirm that I already transferred this amount directly to the Recipient outside Parihara.
+              </span>
+            </label>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button type="button" className="btn btn-outline btn-rect" onClick={() => setShowAckModal(false)}>
                 Cancel
               </button>
               <button type="submit" className="btn btn-navy btn-rect" disabled={ackSaving}>
-                {ackSaving ? 'Saving...' : 'Submit Acknowledgement'}
+                {ackSaving ? 'Saving...' : 'Submit Support Claim'}
               </button>
             </div>
           </form>

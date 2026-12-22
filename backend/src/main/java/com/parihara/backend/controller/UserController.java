@@ -3,6 +3,7 @@ package com.parihara.backend.controller;
 import com.parihara.backend.dto.AuthDtos.AuthResponse;
 import com.parihara.backend.dto.AuthDtos.UpdateRolesRequest;
 import com.parihara.backend.dto.AuthDtos.UserProfileResponse;
+import com.parihara.backend.dto.SupportDtos.RecipientSupportClaimResponse;
 import com.parihara.backend.dto.SupportDtos.SupportedCampaignResponse;
 import com.parihara.backend.entity.User;
 import com.parihara.backend.security.CurrentUserProvider;
@@ -64,5 +65,12 @@ public class UserController {
     public ResponseEntity<List<SupportedCampaignResponse>> getSupportedCampaigns() {
         User current = currentUserProvider.requireCurrentUser();
         return ResponseEntity.ok(supportProgressService.listDonorSupportedCampaigns(current));
+    }
+
+    @GetMapping("/recipient/acknowledgements")
+    @PreAuthorize("hasRole('RECIPIENT')")
+    public ResponseEntity<List<RecipientSupportClaimResponse>> getRecipientClaims() {
+        User current = currentUserProvider.requireCurrentUser();
+        return ResponseEntity.ok(supportProgressService.listRecipientClaims(current));
     }
 }

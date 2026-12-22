@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   PlusCircle,
   Megaphone,
   TrendingUp,
-  History,
   Bell,
   User,
   CheckCircle2,
@@ -17,20 +16,25 @@ import {
   XCircle,
   Compass,
   Shield,
+  Handshake,
+  HeartHandshake,
 } from 'lucide-react';
 import { DashboardShell } from '../components/DashboardShell';
+import { KpiStatCard } from '../components/KpiStatCard';
 import { StatusBadge } from '../components/Badges';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
-import { campaignApi } from '../api/services';
-import { getApiError } from '../api/client';
-import { formatDate, formatINR, getCategoryFallbackImage } from '../utils/format';
+import { campaignApi, recipientApi } from '../api/services';
+import { getApiError, getDocumentUrl } from '../api/client';
+import { formatDate, formatINR, getCategoryFallbackImage, timeAgo } from '../utils/format';
 
 export function RecipientDashboard() {
   const { user, unreadCount, hasRole } = useAuth();
   const navigate = useNavigate();
-  const [tab, setTab] = useState('overview');
+  const location = useLocation();
+  const [tab, setTab] = useState(location.state?.tab || 'overview');
   const [campaigns, setCampaigns] = useState([]);
+  const [claims, setClaims] = useState([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
@@ -42,8 +46,12 @@ export function RecipientDashboard() {
   const loadMy = async () => {
     setLoading(true);
     try {
-      const list = await campaignApi.getMy();
+      const [list, claimList] = await Promise.all([
+        campaignApi.getMy(),
+        recipientApi.acknowledgements().catch(() => []),
+      ]);
       setCampaigns(list || []);
+      setClaims(claimList || []);
     } catch (err) {
       setFeedback({ type: 'error', text: getApiError(err) });
     } finally {
@@ -52,8 +60,27 @@ export function RecipientDashboard() {
   };
 
   useEffect(() => {
+    if (location.state?.tab) setTab(location.state.tab);
+  }, [location.state]);
+
+  useEffect(() => {
     loadMy();
   }, []);
+
+  const handleVerifyClaim = async (claim, confirmReceived) => {
+    const promptMsg = confirmReceived
+      ? `Confirm that you received ${formatINR(claim.amount)} (${claim.uniqueRef}) in your bank account? This will mark it Verified and add it to Reported Received.`
+      : `Mark ${formatINR(claim.amount)} (${claim.uniqueRef}) as NOT received and remove this unverified claim?`;
+    if (!window.confirm(promptMsg)) return;
+    setFeedback({ type: '', text: '' });
+    try {
+      const res = await campaignApi.verifyAcknowledgement(claim.campaignId, claim.id, confirmReceived);
+      setFeedback({ type: 'success', text: res.message });
+      loadMy();
+    } catch (err) {
+      setFeedback({ type: 'error', text: getApiError(err) });
+    }
+  };
 
   const runAction = async (fn, successMsg) => {
     setFeedback({ type: '', text: '' });
@@ -90,13 +117,24 @@ export function RecipientDashboard() {
   const totalActive = campaigns.filter((c) => c.status === 'ACTIVE').length;
   const totalPending = campaigns.filter((c) => ['PENDING_REVIEW', 'UNDER_REVIEW'].includes(c.status)).length;
   const totalReceived = campaigns.reduce((sum, c) => sum + Number(c.reportedReceivedAmount || 0), 0);
+  const pendingClaims = claims.filter((cl) => !cl.verified);
+
+  const isDonorToo = hasRole('DONOR');
 
   const navItems = [
-    { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+    isDonorToo
+      ? { key: 'overview', label: 'Overview', icon: LayoutDashboard, to: '/donor', state: { tab: 'overview' } }
+      : { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+    ...(isDonorToo
+      ? [
+          { key: 'explore', label: 'Explore Campaigns', icon: Compass, to: '/donor', state: { tab: 'explore' } },
+          { key: 'history', label: 'My Support History', icon: HeartHandshake, to: '/donor', state: { tab: 'history' } },
+        ]
+      : []),
     { key: 'create', label: 'Create Campaign', icon: PlusCircle, to: '/recipient/campaigns/new' },
-    { key: 'campaigns', label: 'My Campaigns', icon: Megaphone },
+    { key: 'campaigns', label: 'My Campaigns', icon: Megaphone, badge: campaigns.length },
+    { key: 'claims', label: 'Confirm Donor Claims', icon: Handshake, badge: pendingClaims.length },
     { key: 'progress', label: 'Update Received Amount', icon: TrendingUp },
-    ...(hasRole('DONOR') ? [{ key: 'donor', label: 'Donor View', icon: Compass, to: '/donor' }] : []),
     { key: 'notif', label: 'Notifications', icon: Bell, to: '/notifications', badge: unreadCount },
     { key: 'profile', label: 'Profile & Privacy', icon: User, to: '/settings' },
   ];
@@ -105,7 +143,7 @@ export function RecipientDashboard() {
 
   return (
     <DashboardShell
-      roleLabel="Recipient"
+      roleLabel={isDonorToo ? 'Donor & Recipient' : 'Recipient'}
       navItems={navItems}
       activeKey={tab}
       onSelect={setTab}
@@ -117,187 +155,313 @@ export function RecipientDashboard() {
         </div>
       )}
 
-      {/* KPI Row matching mockup */}
+      {/* KPI Row */}
       <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-icon" style={{ background: '#e6f0fb', color: '#0f3a63' }}>
-            <Megaphone size={22} />
-          </div>
-          <div className="kpi-value">{campaigns.length}</div>
-          <div className="kpi-label">Total Campaigns</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-icon" style={{ background: '#e8f8ee', color: '#16a34a' }}>
-            <CheckCircle2 size={22} />
-          </div>
-          <div className="kpi-value">{totalActive}</div>
-          <div className="kpi-label">Active Campaigns</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-icon" style={{ background: '#fff5e8', color: '#f5941d' }}>
-            <Clock size={22} />
-          </div>
-          <div className="kpi-value">{totalPending}</div>
-          <div className="kpi-label">Pending Review</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-icon" style={{ background: '#f3e8ff', color: '#7c3aed' }}>
-            <IndianRupee size={22} />
-          </div>
-          <div className="kpi-value">{formatINR(totalReceived)}</div>
-          <div className="kpi-label">Received (Reported)</div>
-        </div>
+        <KpiStatCard
+          icon={Megaphone}
+          value={campaigns.length}
+          label="Total Campaigns"
+          tone="sage"
+          fillIcon
+          badge="Created"
+          series={
+            campaigns.length >= 2
+              ? campaigns.slice(0, 8).map((c) => Number(c.targetAmount || 1))
+              : [0, campaigns.length]
+          }
+        />
+        <KpiStatCard
+          icon={CheckCircle2}
+          value={totalActive}
+          label="Active Campaigns"
+          tone="green"
+          badge={totalActive > 0 ? 'Live' : 'Pending'}
+          series={
+            activeCampaigns.length >= 2
+              ? activeCampaigns.slice(0, 8).map((c) => Number(c.reportedReceivedAmount || 1))
+              : [0, totalActive]
+          }
+        />
+        <KpiStatCard
+          icon={Clock}
+          value={totalPending}
+          label="Pending Review"
+          tone="orange"
+          badge={totalPending > 0 ? 'In Queue' : 'Cleared'}
+          series={[0, totalPending]}
+        />
+        <KpiStatCard
+          icon={IndianRupee}
+          value={formatINR(totalReceived)}
+          label="Received Funds"
+          tone="sand"
+          badge="Reported"
+        />
       </div>
 
-      {/* Quick Action Bar */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <h2 className="section-title" style={{ fontSize: 19 }}>
-          {tab === 'progress' ? 'Update Received Amount (Active Campaigns)' : 'My Campaigns'}
-        </h2>
-        <Link to="/recipient/campaigns/new" className="btn btn-orange btn-sm">
-          <PlusCircle size={15} /> Create Campaign
-        </Link>
-      </div>
-
-      {loading ? (
-        <div className="empty-state"><div className="spinner" /></div>
-      ) : (tab === 'progress' ? activeCampaigns : campaigns).length === 0 ? (
-        <div className="card empty-state">
-          <Megaphone size={36} color="#94a3b8" style={{ margin: '0 auto 10px' }} />
-          <h3 style={{ margin: '0 0 6px', color: 'var(--navy)' }}>
-            {tab === 'progress' ? 'No active campaigns yet' : 'No campaigns created yet'}
-          </h3>
-          <p style={{ margin: '0 0 16px', fontSize: 14 }}>
-            {tab === 'progress'
-              ? 'Once an admin approves and activates your campaign, you can update received funds here.'
-              : 'Launch your first fundraising request using our guided 5-step wizard.'}
-          </p>
-          {tab !== 'progress' && (
-            <Link to="/recipient/campaigns/new" className="btn btn-navy btn-sm">
-              Start a Campaign
-            </Link>
-          )}
+      {/* Pending Donor Claims Banner on Overview */}
+      {tab !== 'claims' && pendingClaims.length > 0 && (
+        <div
+          className="notice-amber"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}
+        >
+          <span>
+            You have <strong>{pendingClaims.length} unverified donor support claim(s)</strong> awaiting
+            confirmation after you check your external bank account.
+          </span>
+          <button type="button" className="btn btn-navy btn-sm btn-rect" onClick={() => setTab('claims')}>
+            Review &amp; Confirm Claims
+          </button>
         </div>
-      ) : (
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Campaign</th>
-                  <th>Status</th>
-                  <th>Target</th>
-                  <th>Received</th>
-                  <th>Deadline</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(tab === 'progress' ? activeCampaigns : campaigns).map((c) => {
-                  const canEdit = ['DRAFT', 'CHANGES_REQUESTED', 'APPROVED', 'ACTIVE'].includes(c.status);
-                  const canSubmit = ['DRAFT', 'CHANGES_REQUESTED'].includes(c.status);
-                  const canPublish = c.status === 'APPROVED';
-                  const canCancel = ['DRAFT', 'PENDING_REVIEW', 'UNDER_REVIEW', 'CHANGES_REQUESTED', 'APPROVED', 'ACTIVE'].includes(c.status);
-                  const canProgress = c.status === 'ACTIVE';
+      )}
 
-                  return (
-                    <tr key={c.id}>
+      {/* Donor Support Claims Confirmation Tab */}
+      {tab === 'claims' ? (
+        <div className="card card-padded">
+          <div className="section-header" style={{ marginBottom: 14, flexWrap: 'wrap' }}>
+            <div>
+              <h2 className="section-title section-title-accent" style={{ fontSize: 19 }}>
+                Donor Support Claims (Off-Platform)
+              </h2>
+              <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-secondary)' }}>
+                Check your external bank statement first. Click <strong>Confirm Received</strong> only if
+                the money actually arrived in your account.
+              </p>
+            </div>
+            <span className="badge badge-muted">Donor Name Shown · Contact Protected</span>
+          </div>
+
+          {claims.length === 0 ? (
+            <div className="empty-state">
+              <Handshake size={34} color="var(--text-muted)" style={{ margin: '0 auto 10px' }} />
+              <p style={{ margin: 0 }}>No donor support claims recorded on your campaigns yet.</p>
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Claim Ref</th>
+                    <th>Campaign</th>
+                    <th>Supporter</th>
+                    <th>Amount</th>
+                    <th>Transfer Note</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {claims.map((cl) => (
+                    <tr key={cl.id}>
                       <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                          <img
-                            src={getCategoryFallbackImage(c.categoryName)}
-                            alt=""
-                            style={{ width: 56, height: 42, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }}
-                          />
-                          <div>
-                            <div style={{ fontWeight: 700, color: 'var(--navy)' }}>{c.title}</div>
-                            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                              {c.uniqueRef} · {c.categoryName}
-                            </div>
-                          </div>
-                        </div>
+                        <strong>{cl.uniqueRef}</strong>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{timeAgo(cl.createdAt)}</div>
                       </td>
-                      <td><StatusBadge status={c.status} /></td>
-                      <td><strong>{formatINR(c.targetAmount)}</strong></td>
-                      <td style={{ color: 'var(--green-dark)', fontWeight: 700 }}>
-                        {formatINR(c.reportedReceivedAmount)}
-                      </td>
-                      <td style={{ color: 'var(--text-secondary)' }}>{formatDate(c.deadline)}</td>
                       <td>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          <Link to={`/campaigns/${c.id}`} className="btn btn-outline btn-sm btn-rect">
-                            View
-                          </Link>
-                          {canEdit && (
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm btn-rect"
-                              onClick={() => navigate(`/recipient/campaigns/${c.id}/edit`)}
-                            >
-                              <Edit3 size={13} /> Edit
-                            </button>
-                          )}
-                          {canSubmit && (
-                            <button
-                              type="button"
-                              className="btn btn-navy btn-sm btn-rect"
-                              onClick={() =>
-                                runAction(() => campaignApi.submit(c.id), `Submitted ${c.uniqueRef} for Admin review.`)
-                              }
-                            >
-                              <Send size={13} /> Submit
-                            </button>
-                          )}
-                          {canPublish && (
+                        <Link to={`/campaigns/${cl.campaignId}`} style={{ fontWeight: 600, color: 'var(--forest)' }}>
+                          {cl.campaignTitle}
+                        </Link>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{cl.campaignRef}</div>
+                      </td>
+                      <td>{cl.supporterLabel}</td>
+                      <td><strong>{formatINR(cl.amount)}</strong></td>
+                      <td style={{ color: 'var(--text-secondary)' }}>{cl.acknowledgementNote || '—'}</td>
+                      <td>
+                        <span className={`badge ${cl.verified ? 'badge-active' : 'badge-warning'}`}>
+                          {cl.verified ? 'Verified' : 'Unverified'}
+                        </span>
+                      </td>
+                      <td>
+                        {!cl.verified && cl.campaignStatus === 'ACTIVE' ? (
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                             <button
                               type="button"
                               className="btn btn-success btn-sm btn-rect"
-                              onClick={() =>
-                                runAction(() => campaignApi.publish(c.id), `Published ${c.uniqueRef} — now ACTIVE!`)
-                              }
+                              onClick={() => handleVerifyClaim(cl, true)}
                             >
-                              <Rocket size={13} /> Publish
+                              Confirm Received
                             </button>
-                          )}
-                          {canProgress && (
-                            <button
-                              type="button"
-                              className="btn btn-orange btn-sm btn-rect"
-                              onClick={() => {
-                                setProgressTarget(c);
-                                setProgressForm({ amount: '', mode: 'INCREMENT', note: '' });
-                              }}
-                            >
-                              <TrendingUp size={13} /> Update ₹
-                            </button>
-                          )}
-                          {canCancel && (
                             <button
                               type="button"
                               className="btn btn-danger btn-sm btn-rect"
-                              onClick={() => {
-                                if (window.confirm(`Cancel campaign "${c.title}"? This hides it from supporters.`)) {
-                                  runAction(() => campaignApi.cancel(c.id), `Cancelled ${c.uniqueRef}.`);
-                                }
-                              }}
+                              onClick={() => handleVerifyClaim(cl, false)}
                             >
-                              <XCircle size={13} />
+                              Not Received
                             </button>
-                          )}
-                        </div>
+                          </div>
+                        ) : cl.verified ? (
+                          <span style={{ fontSize: 12.5, color: 'var(--green-dark)', fontWeight: 600 }}>Confirmed</span>
+                        ) : (
+                          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Campaign {cl.campaignStatus}</span>
+                        )}
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
+      ) : (
+        <>
+          {/* Quick Action Bar */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+            <h2 className="section-title section-title-accent" style={{ fontSize: 19 }}>
+              {tab === 'progress' ? 'Update Received Amount (Active Campaigns)' : 'My Campaigns'}
+            </h2>
+            <Link to="/recipient/campaigns/new" className="btn btn-navy btn-sm btn-rect">
+              <PlusCircle size={15} /> Create Campaign
+            </Link>
+          </div>
+
+          {loading ? (
+            <div className="empty-state"><div className="spinner" /></div>
+          ) : (tab === 'progress' ? activeCampaigns : campaigns).length === 0 ? (
+            <div className="card empty-state">
+              <Megaphone size={36} color="var(--text-muted)" style={{ margin: '0 auto 10px' }} />
+              <h3 style={{ margin: '0 0 6px', color: 'var(--forest)' }}>
+                {tab === 'progress' ? 'No active campaigns yet' : 'No campaigns created yet'}
+              </h3>
+              <p style={{ margin: '0 0 16px', fontSize: 14 }}>
+                {tab === 'progress'
+                  ? 'Once an admin approves and activates your campaign, you can update received funds here.'
+                  : 'Launch your first fundraising request using our guided 5-step wizard.'}
+              </p>
+              {tab !== 'progress' && (
+                <Link to="/recipient/campaigns/new" className="btn btn-navy btn-sm">
+                  Start a Campaign
+                </Link>
+              )}
+            </div>
+          ) : (
+            <div className="card" style={{ overflow: 'hidden' }}>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Campaign</th>
+                      <th>Status</th>
+                      <th>Target</th>
+                      <th>Received</th>
+                      <th>Deadline</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(tab === 'progress' ? activeCampaigns : campaigns).map((c) => {
+                      const canEdit = ['DRAFT', 'CHANGES_REQUESTED', 'APPROVED', 'ACTIVE'].includes(c.status);
+                      const canSubmit = ['DRAFT', 'CHANGES_REQUESTED'].includes(c.status);
+                      const canPublish = c.status === 'APPROVED';
+                      const canCancel = ['DRAFT', 'PENDING_REVIEW', 'UNDER_REVIEW', 'CHANGES_REQUESTED', 'APPROVED', 'ACTIVE'].includes(c.status);
+                      const canProgress = c.status === 'ACTIVE';
+
+                      return (
+                        <tr key={c.id}>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                              <img
+                                src={
+                                  c.imageDocId && ['ACTIVE', 'COMPLETED', 'EXPIRED'].includes(c.status)
+                                    ? getDocumentUrl(c.imageDocId)
+                                    : getCategoryFallbackImage(c.categoryName)
+                                }
+                                alt=""
+                                onError={(e) => {
+                                  e.currentTarget.src = getCategoryFallbackImage(c.categoryName);
+                                }}
+                                style={{ width: 56, height: 42, objectFit: 'cover', borderRadius: 8, flexShrink: 0, border: '1px solid var(--border)' }}
+                              />
+                              <div>
+                                <div style={{ fontWeight: 700, color: 'var(--forest)' }}>{c.title}</div>
+                                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                  {c.uniqueRef} · {c.categoryName}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td><StatusBadge status={c.status} /></td>
+                          <td><strong>{formatINR(c.targetAmount)}</strong></td>
+                          <td style={{ color: 'var(--green-dark)', fontWeight: 700 }}>
+                            {formatINR(c.reportedReceivedAmount)}
+                          </td>
+                          <td style={{ color: 'var(--text-secondary)' }}>{formatDate(c.deadline)}</td>
+                          <td>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                              <Link to={`/campaigns/${c.id}`} className="btn btn-outline btn-sm btn-rect">
+                                View
+                              </Link>
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm btn-rect"
+                                  onClick={() => navigate(`/recipient/campaigns/${c.id}/edit`)}
+                                >
+                                  <Edit3 size={13} /> Edit
+                                </button>
+                              )}
+                              {canSubmit && (
+                                <button
+                                  type="button"
+                                  className="btn btn-navy btn-sm btn-rect"
+                                  onClick={() =>
+                                    runAction(() => campaignApi.submit(c.id), `Submitted ${c.uniqueRef} for Admin review.`)
+                                  }
+                                >
+                                  <Send size={13} /> Submit
+                                </button>
+                              )}
+                              {canPublish && (
+                                <button
+                                  type="button"
+                                  className="btn btn-success btn-sm btn-rect"
+                                  onClick={() =>
+                                    runAction(() => campaignApi.publish(c.id), `Published ${c.uniqueRef} — now ACTIVE!`)
+                                  }
+                                >
+                                  <Rocket size={13} /> Publish
+                                </button>
+                              )}
+                              {canProgress && (
+                                <button
+                                  type="button"
+                                  className="btn btn-orange btn-sm btn-rect"
+                                  onClick={() => {
+                                    setProgressTarget(c);
+                                    setProgressForm({ amount: '', mode: 'INCREMENT', note: '' });
+                                  }}
+                                >
+                                  <TrendingUp size={13} /> Update ₹
+                                </button>
+                              )}
+                              {canCancel && (
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm btn-rect"
+                                  onClick={() => {
+                                    if (window.confirm(`Cancel campaign "${c.title}"? This hides it from supporters.`)) {
+                                      runAction(() => campaignApi.cancel(c.id), `Cancelled ${c.uniqueRef}.`);
+                                    }
+                                  }}
+                                >
+                                  <XCircle size={13} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* Privacy reminder */}
       <div className="notice-info">
-        <Shield size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+        <Shield size={17} style={{ flexShrink: 0, marginTop: 2, color: 'var(--forest)' }} />
         <span>
           Major edits to an <strong>Approved</strong> or <strong>Active</strong> campaign
           (category, purpose, target amount, deadline, contact or bank details) automatically move it

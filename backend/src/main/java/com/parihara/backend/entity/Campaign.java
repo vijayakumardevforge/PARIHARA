@@ -69,6 +69,9 @@ public class Campaign {
     @Column(name = "bank_name", length = 150)
     private String bankName;
 
+    @Column(name = "upi_id", length = 100)
+    private String upiId;
+
     @Column(name = "admin_remarks", columnDefinition = "TEXT")
     private String adminRemarks;
 
@@ -132,6 +135,8 @@ public class Campaign {
     public void setBankIfsc(String bankIfsc) { this.bankIfsc = bankIfsc; }
     public String getBankName() { return bankName; }
     public void setBankName(String bankName) { this.bankName = bankName; }
+    public String getUpiId() { return upiId; }
+    public void setUpiId(String upiId) { this.upiId = upiId; }
     public String getAdminRemarks() { return adminRemarks; }
     public void setAdminRemarks(String adminRemarks) { this.adminRemarks = adminRemarks; }
     public Instant getCreatedAt() { return createdAt; }

@@ -105,6 +105,9 @@ public class SupportProgressService {
         if (c.getStatus() != CampaignStatus.ACTIVE) {
             throw new BadRequestException("Support acknowledgements can only be recorded for ACTIVE campaigns");
         }
+        if (!c.isConsentShareDetails()) {
+            throw new BadRequestException("Cannot log support claim because the recipient has not enabled contact/bank sharing consent");
+        }
 
         SupportUpdate su = new SupportUpdate();
         su.setUniqueRef(referenceGenerator.nextSupportRef());
@@ -119,15 +122,121 @@ public class SupportProgressService {
         auditService.record(donor.getId(), "SUPPORT_UPDATE", saved.getId(), "DONOR_ACKNOWLEDGEMENT",
                 null, "UNVERIFIED", "Self-reported support ref=" + saved.getUniqueRef());
 
-        // Notify recipient without exposing donor PII (no email/phone/name)
+        // Notify recipient with sender name while protecting donor email and phone
         notificationService.sendToUser(
                 c.getRecipient(), NotificationType.SUPPORT_ACKNOWLEDGED,
                 "New Support Acknowledgement",
-                "A supporter recorded a self-reported support note (" + saved.getUniqueRef() + ") for " + c.getUniqueRef() + ". Confirm receipt externally before updating progress.",
+                donor.getFullName() + " logged an off-platform support claim of INR " + req.amount().toPlainString()
+                        + " (" + saved.getUniqueRef() + ") for " + c.getUniqueRef()
+                        + ". Check your bank externally and confirm receipt.",
                 c.getId()
         );
 
         return toMaskedResponse(saved);
+    }
+
+    @Transactional
+    public VerifyClaimOutcomeResponse verifyDonorAcknowledgement(
+            User recipient, Long campaignId, Long supportId, boolean confirmReceived
+    ) {
+        Campaign c = findCampaignOrThrow(campaignId);
+        if (!c.getRecipient().getId().equals(recipient.getId())) {
+            throw new ForbiddenOperationException("Only the campaign recipient can verify support acknowledgements");
+        }
+        SupportUpdate su = supportUpdateRepository.findById(supportId)
+                .orElseThrow(() -> new ResourceNotFoundException("Support record not found"));
+        if (!su.getCampaign().getId().equals(campaignId) || su.getEnteredByRole() != EnteredByRole.DONOR) {
+            throw new BadRequestException("Support record does not belong to this campaign as a donor claim");
+        }
+        if (su.isVerified()) {
+            throw new BadRequestException("This support claim has already been verified");
+        }
+
+        if (confirmReceived) {
+            if (c.getStatus() != CampaignStatus.ACTIVE) {
+                throw new BadRequestException("Support claims can only be confirmed while campaign is ACTIVE");
+            }
+            su.setVerified(true);
+            supportUpdateRepository.save(su);
+
+            BigDecimal current = c.getReportedReceivedAmount() != null ? c.getReportedReceivedAmount() : BigDecimal.ZERO;
+            BigDecimal updatedTotal = current.add(su.getAmount());
+            c.setReportedReceivedAmount(updatedTotal);
+            CampaignStatus prevStatus = c.getStatus();
+            if (updatedTotal.compareTo(c.getTargetAmount()) >= 0) {
+                c.setStatus(CampaignStatus.COMPLETED);
+            }
+            campaignRepository.save(c);
+
+            auditService.record(recipient.getId(), "SUPPORT_UPDATE", su.getId(), "DONOR_ACK_CONFIRMED",
+                    prevStatus.name(), c.getStatus().name(),
+                    "Confirmed receipt of " + su.getUniqueRef() + " (INR " + su.getAmount().toPlainString() + ")");
+
+            if (c.getStatus() == CampaignStatus.COMPLETED) {
+                notificationService.sendToUser(
+                        recipient, NotificationType.CAMPAIGN_COMPLETED,
+                        "Campaign Target Reached",
+                        "Campaign " + c.getUniqueRef() + " reached its target and is now marked COMPLETED.",
+                        c.getId()
+                );
+            }
+
+            notificationService.sendToUser(
+                    su.getUser(), NotificationType.PROGRESS_UPDATED,
+                    "Support Receipt Confirmed",
+                    "Recipient confirmed receiving your off-platform support (" + su.getUniqueRef()
+                            + ", INR " + su.getAmount().toPlainString() + ") for " + c.getUniqueRef() + ".",
+                    c.getId()
+            );
+
+            return new VerifyClaimOutcomeResponse(
+                    su.getId(), true, true, c.getReportedReceivedAmount(), c.getStatus(),
+                    "Confirmed receipt of INR " + su.getAmount().toPlainString() + " (" + su.getUniqueRef() + ")."
+            );
+        }
+
+        auditService.record(recipient.getId(), "SUPPORT_UPDATE", su.getId(), "DONOR_ACK_REJECTED",
+                "UNVERIFIED", "REJECTED_NOT_RECEIVED",
+                "Recipient reported non-receipt for " + su.getUniqueRef() + " on " + c.getUniqueRef());
+
+        notificationService.sendToUser(
+                su.getUser(), NotificationType.PROGRESS_UPDATED,
+                "Support Claim Not Confirmed",
+                "The recipient could not confirm external receipt for " + su.getUniqueRef()
+                        + " on " + c.getUniqueRef() + ".",
+                c.getId()
+        );
+
+        supportUpdateRepository.delete(su);
+
+        return new VerifyClaimOutcomeResponse(
+                supportId, false, false, c.getReportedReceivedAmount(), c.getStatus(),
+                "Unverified claim (" + su.getUniqueRef() + ") marked not received and removed."
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<RecipientSupportClaimResponse> listRecipientClaims(User recipient) {
+        if (!recipient.hasRole(RoleName.RECIPIENT)) {
+            throw new ForbiddenOperationException("RECIPIENT role required");
+        }
+        return supportUpdateRepository.findByCampaignRecipientIdAndEnteredByRoleOrderByCreatedAtDesc(
+                        recipient.getId(), EnteredByRole.DONOR)
+                .stream()
+                .map(s -> new RecipientSupportClaimResponse(
+                        s.getId(),
+                        s.getUniqueRef(),
+                        s.getCampaign().getId(),
+                        s.getCampaign().getUniqueRef(),
+                        s.getCampaign().getTitle(),
+                        s.getCampaign().getStatus(),
+                        s.getUser().getFullName() + " (" + s.getUniqueRef() + ")",
+                        s.getAmount(),
+                        s.getAcknowledgementNote(),
+                        s.isVerified(),
+                        s.getCreatedAt()
+                ))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -143,8 +252,9 @@ public class SupportProgressService {
             throw new ForbiddenOperationException("Support history is not visible for this campaign");
         }
 
+        boolean revealDonorName = isOwner || isAdmin;
         return supportUpdateRepository.findByCampaignIdOrderByCreatedAtDesc(campaignId).stream()
-                .map(this::toMaskedResponse)
+                .map(s -> toMaskedResponse(s, revealDonorName))
                 .toList();
     }
 
@@ -170,10 +280,18 @@ public class SupportProgressService {
     }
 
     private SupportUpdateResponse toMaskedResponse(SupportUpdate s) {
-        // Mask donor PII by default
-        String label = s.getEnteredByRole() == EnteredByRole.RECIPIENT
-                ? "Recipient Progress Update"
-                : "Anonymous Supporter (" + s.getUniqueRef() + ")";
+        return toMaskedResponse(s, false);
+    }
+
+    private SupportUpdateResponse toMaskedResponse(SupportUpdate s, boolean revealDonorName) {
+        String label;
+        if (s.getEnteredByRole() == EnteredByRole.RECIPIENT) {
+            label = "Recipient Progress Update";
+        } else if (revealDonorName && s.getUser() != null && s.getUser().getFullName() != null) {
+            label = s.getUser().getFullName() + " (" + s.getUniqueRef() + ")";
+        } else {
+            label = "Anonymous Supporter (" + s.getUniqueRef() + ")";
+        }
         return new SupportUpdateResponse(
                 s.getId(),
                 s.getUniqueRef(),

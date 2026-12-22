@@ -43,11 +43,19 @@ export const campaignApi = {
   recordAcknowledgement: (id, data) =>
     api.post(`/api/campaigns/${id}/acknowledgements`, data).then((r) => r.data),
   listAcknowledgements: (id) => api.get(`/api/campaigns/${id}/acknowledgements`).then((r) => r.data),
+  verifyAcknowledgement: (campaignId, supportId, confirmReceived) =>
+    api
+      .post(`/api/campaigns/${campaignId}/acknowledgements/${supportId}/verify`, { confirmReceived })
+      .then((r) => r.data),
   submitComplaint: (id, data) => api.post(`/api/campaigns/${id}/complaints`, data).then((r) => r.data),
 };
 
 export const donorApi = {
   supportedCampaigns: () => api.get('/api/donor/supported-campaigns').then((r) => r.data),
+};
+
+export const recipientApi = {
+  acknowledgements: () => api.get('/api/recipient/acknowledgements').then((r) => r.data),
 };
 
 export const notificationApi = {

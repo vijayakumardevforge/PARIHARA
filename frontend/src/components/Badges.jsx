@@ -10,7 +10,7 @@ export function StatusBadge({ status }) {
 export function VerifiedBadge() {
   return (
     <span className="badge badge-verified">
-      <CheckCircle2 size={13} /> Verified
+      <CheckCircle2 size={12} /> Verified
     </span>
   );
 }

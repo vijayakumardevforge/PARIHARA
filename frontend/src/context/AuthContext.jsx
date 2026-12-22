@@ -1,39 +1,39 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { TOKEN_KEY, USER_KEY } from '../api/client';
+import {
+  clearStoredAuth,
+  getStoredToken,
+  getStoredUser,
+  setStoredAuth,
+  TOKEN_KEY,
+  updateStoredUser,
+} from '../api/client';
 import { authApi, notificationApi } from '../api/services';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem(USER_KEY);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
-  const [loading, setLoading] = useState(Boolean(localStorage.getItem(TOKEN_KEY)));
+  const [token, setToken] = useState(() => getStoredToken());
+  const [user, setUser] = useState(() => getStoredUser());
+  const [loading, setLoading] = useState(Boolean(getStoredToken()));
   const [unreadCount, setUnreadCount] = useState(0);
 
-  const persistAuth = useCallback((authResponse) => {
-    localStorage.setItem(TOKEN_KEY, authResponse.token);
-    localStorage.setItem(USER_KEY, JSON.stringify(authResponse.user));
+  const persistAuth = useCallback((authResponse, rememberMe) => {
+    const keepPersistent =
+      typeof rememberMe === 'boolean' ? rememberMe : Boolean(localStorage.getItem(TOKEN_KEY));
+    setStoredAuth(authResponse, keepPersistent);
     setToken(authResponse.token);
     setUser(authResponse.user);
   }, []);
 
   const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+    clearStoredAuth();
     setToken(null);
     setUser(null);
     setUnreadCount(0);
   }, []);
 
   const refreshUnread = useCallback(async () => {
-    if (!localStorage.getItem(TOKEN_KEY)) return;
+    if (!getStoredToken()) return;
     try {
       const res = await notificationApi.list({ page: 0, size: 1 });
       setUnreadCount(res.unreadCount || 0);
@@ -59,7 +59,7 @@ export function AuthProvider({ children }) {
       .then((profile) => {
         if (!mounted) return;
         setUser(profile);
-        localStorage.setItem(USER_KEY, JSON.stringify(profile));
+        updateStoredUser(profile);
         return refreshUnread();
       })
       .catch(() => {
@@ -74,9 +74,9 @@ export function AuthProvider({ children }) {
   }, [token, logout, refreshUnread]);
 
   const login = useCallback(
-    async (credentials) => {
+    async (credentials, rememberMe = true) => {
       const res = await authApi.login(credentials);
-      persistAuth(res);
+      persistAuth(res, rememberMe);
       return res;
     },
     [persistAuth]
@@ -85,7 +85,7 @@ export function AuthProvider({ children }) {
   const register = useCallback(
     async (payload) => {
       const res = await authApi.register(payload);
-      persistAuth(res);
+      persistAuth(res, true);
       return res;
     },
     [persistAuth]

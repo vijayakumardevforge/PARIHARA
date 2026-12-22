@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
@@ -12,6 +13,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { DashboardShell } from '../components/DashboardShell';
+import { KpiStatCard } from '../components/KpiStatCard';
 import { StatusBadge } from '../components/Badges';
 import { Modal, PrivateDocViewerModal } from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
@@ -19,10 +21,11 @@ import { adminApi, campaignApi, categoryApi } from '../api/services';
 import { getApiError } from '../api/client';
 import { formatDate, formatINR, timeAgo } from '../utils/format';
 
-const DONUT_COLORS = ['#0f3a63', '#f5941d', '#16a34a', '#7c3aed', '#0ea5e9', '#ef4444'];
+const DONUT_COLORS = ['#12382D', '#E88727', '#258653', '#7A9A78', '#D69A32', '#C64D43'];
 
 function DonutChart({ segments }) {
-  const total = segments.reduce((s, x) => s + x.value, 0) || 1;
+  const sum = segments.reduce((s, x) => s + x.value, 0);
+  const total = sum || 1;
   let offset = 0;
   const r = 64;
   const c = 2 * Math.PI * r;
@@ -30,32 +33,33 @@ function DonutChart({ segments }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 28, flexWrap: 'wrap' }}>
       <svg width="168" height="168" viewBox="0 0 168 168">
-        <circle cx="84" cy="84" r={r} fill="none" stroke="#e5edf5" strokeWidth="26" />
-        {segments.map((seg, i) => {
-          const pct = seg.value / total;
-          const dash = pct * c;
-          const currentOffset = offset;
-          offset += dash;
-          return (
-            <circle
-              key={seg.label}
-              cx="84"
-              cy="84"
-              r={r}
-              fill="none"
-              stroke={DONUT_COLORS[i % DONUT_COLORS.length]}
-              strokeWidth="26"
-              strokeDasharray={`${dash} ${c - dash}`}
-              strokeDashoffset={-currentOffset}
-              transform="rotate(-90 84 84)"
-            />
-          );
-        })}
-        <text x="84" y="80" textAnchor="middle" fontSize="22" fontWeight="800" fill="#0f3a63">
-          {segments.reduce((s, x) => s + x.value, 0)}
+        <circle cx="84" cy="84" r={r} fill="none" stroke="#ECE5D8" strokeWidth="26" />
+        {sum > 0 &&
+          segments.map((seg, i) => {
+            const pct = seg.value / total;
+            const dash = pct * c;
+            const currentOffset = offset;
+            offset += dash;
+            return (
+              <circle
+                key={seg.label}
+                cx="84"
+                cy="84"
+                r={r}
+                fill="none"
+                stroke={DONUT_COLORS[i % DONUT_COLORS.length]}
+                strokeWidth="26"
+                strokeDasharray={`${dash} ${c - dash}`}
+                strokeDashoffset={-currentOffset}
+                transform="rotate(-90 84 84)"
+              />
+            );
+          })}
+        <text x="84" y="80" textAnchor="middle" fontSize="22" fontWeight="700" fill="#12382D">
+          {sum}
         </text>
-        <text x="84" y="98" textAnchor="middle" fontSize="11" fill="#768ba3">
-          Total
+        <text x="84" y="98" textAnchor="middle" fontSize="11" fill="#77766E">
+          {sum === 0 ? 'No campaigns' : 'Total'}
         </text>
       </svg>
 
@@ -74,7 +78,7 @@ function DonutChart({ segments }) {
               <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{seg.label}</span>
             </span>
             <strong style={{ color: 'var(--navy)' }}>
-              {Math.round((seg.value / total) * 100)}%
+              {sum === 0 ? '0%' : `${Math.round((seg.value / total) * 100)}%`}
             </strong>
           </div>
         ))}
@@ -83,17 +87,44 @@ function DonutChart({ segments }) {
   );
 }
 
+function PaginationBar({ pageMeta, onPageChange }) {
+  if (!pageMeta || pageMeta.totalPages <= 1) return null;
+  return (
+    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 16 }}>
+      <button
+        type="button"
+        className="btn btn-outline btn-sm btn-rect"
+        disabled={pageMeta.number <= 0}
+        onClick={() => onPageChange(pageMeta.number - 1)}
+      >
+        Previous
+      </button>
+      <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+        Page {pageMeta.number + 1} of {pageMeta.totalPages} ({pageMeta.totalElements} total)
+      </span>
+      <button
+        type="button"
+        className="btn btn-outline btn-sm btn-rect"
+        disabled={pageMeta.number + 1 >= pageMeta.totalPages}
+        onClick={() => onPageChange(pageMeta.number + 1)}
+      >
+        Next
+      </button>
+    </div>
+  );
+}
+
 function StatusBarChart({ byStatus = {} }) {
   const bars = [
-    { label: 'Draft', key: 'DRAFT', color: '#3b82f6' },
-    { label: 'Pending', key: 'PENDING_REVIEW', color: '#f5941d' },
-    { label: 'Active', key: 'ACTIVE', color: '#16a34a' },
-    { label: 'Completed', key: 'COMPLETED', color: '#0f3a63' },
+    { label: 'Draft', key: 'DRAFT', color: '#8E8A7E' },
+    { label: 'Pending', key: 'PENDING_REVIEW', color: '#D69A32' },
+    { label: 'Active', key: 'ACTIVE', color: '#258653' },
+    { label: 'Completed', key: 'COMPLETED', color: '#12382D' },
   ];
   const maxVal = Math.max(1, ...bars.map((b) => byStatus[b.key] || 0));
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, alignItems: 'end', height: 170, paddingTop: 18 }}>
+    <div className="status-bar-grid">
       {bars.map((b) => {
         const val = byStatus[b.key] || 0;
         const h = Math.max(10, Math.round((val / maxVal) * 120));
@@ -110,22 +141,37 @@ function StatusBarChart({ byStatus = {} }) {
 }
 
 export function AdminDashboard() {
-  const { unreadCount } = useAuth();
-  const [tab, setTab] = useState('dashboard');
+  const { user, unreadCount } = useAuth();
+  const location = useLocation();
+  const [tab, setTab] = useState(location.state?.tab || 'dashboard');
   const [stats, setStats] = useState(null);
   const [campaigns, setCampaigns] = useState([]);
   const [campStatusFilter, setCampStatusFilter] = useState('');
+  const [campPage, setCampPage] = useState(0);
+  const [campMeta, setCampMeta] = useState({ number: 0, totalPages: 0, totalElements: 0 });
   const [users, setUsers] = useState([]);
   const [userQuery, setUserQuery] = useState('');
+  const [appliedUserQuery, setAppliedUserQuery] = useState('');
+  const [userPage, setUserPage] = useState(0);
+  const [userMeta, setUserMeta] = useState({ number: 0, totalPages: 0, totalElements: 0 });
   const [categories, setCategories] = useState([]);
   const [complaints, setComplaints] = useState([]);
+  const [compPage, setCompPage] = useState(0);
+  const [compMeta, setCompMeta] = useState({ number: 0, totalPages: 0, totalElements: 0 });
   const [auditLogs, setAuditLogs] = useState([]);
+  const [auditPage, setAuditPage] = useState(0);
+  const [auditMeta, setAuditMeta] = useState({ number: 0, totalPages: 0, totalElements: 0 });
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
   // Review Modal
   const [reviewDetail, setReviewDetail] = useState(null);
-  const [decisionForm, setDecisionForm] = useState({ action: 'APPROVE', remarks: '', autoActivate: true });
+  const [decisionForm, setDecisionForm] = useState({
+    action: 'APPROVE',
+    remarks: '',
+    autoActivate: true,
+    verifiedIdentity: false,
+  });
   const [viewingDoc, setViewingDoc] = useState(null);
 
   // Complaint Modal
@@ -145,18 +191,22 @@ export function AdminDashboard() {
     try {
       const [s, camps, usrs, cats, comps, logs] = await Promise.all([
         adminApi.stats(),
-        adminApi.listCampaigns({ status: campStatusFilter || undefined, size: 50 }),
-        adminApi.listUsers({ q: userQuery || undefined, size: 50 }),
+        adminApi.listCampaigns({ status: campStatusFilter || undefined, page: campPage, size: 20 }),
+        adminApi.listUsers({ q: appliedUserQuery || undefined, page: userPage, size: 20 }),
         categoryApi.listAllAdmin(),
-        adminApi.listComplaints({ size: 50 }),
-        adminApi.auditLogs({ size: 40 }),
+        adminApi.listComplaints({ page: compPage, size: 20 }),
+        adminApi.auditLogs({ page: auditPage, size: 25 }),
       ]);
       setStats(s);
       setCampaigns(camps.content || []);
+      setCampMeta(camps.page || { number: campPage, totalPages: 1, totalElements: (camps.content || []).length });
       setUsers(usrs.content || []);
+      setUserMeta(usrs.page || { number: userPage, totalPages: 1, totalElements: (usrs.content || []).length });
       setCategories(cats || []);
       setComplaints(comps.content || []);
+      setCompMeta(comps.page || { number: compPage, totalPages: 1, totalElements: (comps.content || []).length });
       setAuditLogs(logs.content || []);
+      setAuditMeta(logs.page || { number: auditPage, totalPages: 1, totalElements: (logs.content || []).length });
     } catch (err) {
       flash('error', getApiError(err));
     } finally {
@@ -166,13 +216,13 @@ export function AdminDashboard() {
 
   useEffect(() => {
     loadAllForDashboard();
-  }, [campStatusFilter]);
+  }, [tab, campStatusFilter, campPage, appliedUserQuery, userPage, compPage, auditPage]);
 
   const openReview = async (campId) => {
     try {
       const detail = await campaignApi.getById(campId);
       setReviewDetail(detail);
-      setDecisionForm({ action: 'APPROVE', remarks: '', autoActivate: true });
+      setDecisionForm({ action: 'APPROVE', remarks: '', autoActivate: true, verifiedIdentity: false });
     } catch (err) {
       flash('error', getApiError(err));
     }
@@ -192,8 +242,12 @@ export function AdminDashboard() {
   const handleDecision = async (e) => {
     e.preventDefault();
     if (!reviewDetail) return;
-    if (['REQUEST_CHANGES', 'REJECT'].includes(decisionForm.action) && !decisionForm.remarks.trim()) {
-      flash('error', 'Remarks are required when requesting changes or rejecting.');
+    if (['APPROVE', 'REQUEST_CHANGES', 'REJECT'].includes(decisionForm.action) && !decisionForm.remarks.trim()) {
+      flash('error', 'Admin verification remarks are required when approving, requesting changes, or rejecting.');
+      return;
+    }
+    if (decisionForm.action === 'APPROVE' && !decisionForm.verifiedIdentity) {
+      flash('error', 'Confirm that you inspected the Recipient Identity & supporting proof before approving.');
       return;
     }
     try {
@@ -271,10 +325,10 @@ export function AdminDashboard() {
   const donutSegments =
     Object.keys(catCounts).length > 0
       ? Object.entries(catCounts).map(([label, value]) => ({ label, value }))
-      : categories.map((cat) => ({ label: cat.name, value: 1 }));
+      : categories.map((cat) => ({ label: cat.name, value: 0 }));
 
-  const donorCount = users.filter((u) => u.roles?.includes('DONOR')).length;
-  const recipientCount = users.filter((u) => u.roles?.includes('RECIPIENT')).length;
+  const donorCount = stats?.totalDonors ?? users.filter((u) => u.roles?.includes('DONOR')).length;
+  const recipientCount = stats?.totalRecipients ?? users.filter((u) => u.roles?.includes('RECIPIENT')).length;
 
   const navItems = [
     { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -315,43 +369,53 @@ export function AdminDashboard() {
       {tab === 'dashboard' && (
         <>
           <div className="kpi-grid">
-            <div className="kpi-card">
-              <div className="kpi-icon" style={{ background: '#e6f0fb', color: '#0f3a63' }}>
-                <Users size={22} />
-              </div>
-              <div className="kpi-value">{stats?.totalUsers ?? '—'}</div>
-              <div className="kpi-label">Total Users</div>
-            </div>
-            <div className="kpi-card">
-              <div className="kpi-icon" style={{ background: '#e8f8ee', color: '#16a34a' }}>
-                <Users size={22} />
-              </div>
-              <div className="kpi-value">{donorCount}</div>
-              <div className="kpi-label">Donors</div>
-            </div>
-            <div className="kpi-card">
-              <div className="kpi-icon" style={{ background: '#fff5e8', color: '#f5941d' }}>
-                <Users size={22} />
-              </div>
-              <div className="kpi-value">{recipientCount}</div>
-              <div className="kpi-label">Recipients</div>
-            </div>
-            <div className="kpi-card">
-              <div className="kpi-icon" style={{ background: '#f3e8ff', color: '#7c3aed' }}>
-                <Megaphone size={22} />
-              </div>
-              <div className="kpi-value">{stats?.totalCampaigns ?? '—'}</div>
-              <div className="kpi-label">Campaigns</div>
-            </div>
+            <KpiStatCard
+              icon={Users}
+              value={stats?.totalUsers ?? '—'}
+              label="Total Users"
+              tone="sage"
+              fillIcon
+              badge="Accounts"
+              series={[0, Number(stats?.totalUsers || 0)]}
+            />
+            <KpiStatCard
+              icon={Users}
+              value={donorCount}
+              label="Donors"
+              tone="green"
+              fillIcon
+              badge="Role Active"
+              series={[0, Number(donorCount || 0)]}
+            />
+            <KpiStatCard
+              icon={Users}
+              value={recipientCount}
+              label="Recipients"
+              tone="orange"
+              fillIcon
+              badge="Fundraisers"
+              series={[0, Number(recipientCount || 0)]}
+            />
+            <KpiStatCard
+              icon={Megaphone}
+              value={stats?.totalCampaigns ?? '—'}
+              label="Campaigns"
+              tone="sand"
+              badge="Total Listed"
+            />
           </div>
 
           <div className="form-grid-2">
             <div className="card card-padded">
-              <h3 style={{ margin: '0 0 18px', fontSize: 16.5, color: 'var(--navy)' }}>Campaign Categories</h3>
+              <h3 className="section-title-accent" style={{ margin: '0 0 18px', fontSize: 16.5, color: 'var(--forest)' }}>
+                Campaign Categories
+              </h3>
               <DonutChart segments={donutSegments} />
             </div>
             <div className="card card-padded">
-              <h3 style={{ margin: '0 0 18px', fontSize: 16.5, color: 'var(--navy)' }}>Campaign Status</h3>
+              <h3 className="section-title-accent" style={{ margin: '0 0 18px', fontSize: 16.5, color: 'var(--forest)' }}>
+                Campaign Status
+              </h3>
               <StatusBarChart byStatus={stats?.campaignsByStatus} />
             </div>
           </div>
@@ -425,7 +489,7 @@ export function AdminDashboard() {
       {(tab === 'campaigns' || tab === 'verify') && (
         <div className="card card-padded">
           <div className="section-header">
-            <h2 className="section-title" style={{ fontSize: 19 }}>
+            <h2 className="section-title section-title-accent" style={{ fontSize: 19 }}>
               {tab === 'verify' ? 'Verification Requests Queue' : 'All Campaigns'}
             </h2>
             {tab === 'campaigns' && (
@@ -433,7 +497,10 @@ export function AdminDashboard() {
                 className="form-select"
                 style={{ width: 'auto', minWidth: 180 }}
                 value={campStatusFilter}
-                onChange={(e) => setCampStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setCampStatusFilter(e.target.value);
+                  setCampPage(0);
+                }}
               >
                 <option value="">All Statuses</option>
                 {[
@@ -487,6 +554,9 @@ export function AdminDashboard() {
                   )}
                 </tbody>
               </table>
+              {tab === 'campaigns' && (
+                <PaginationBar pageMeta={campMeta} onPageChange={setCampPage} />
+              )}
             </div>
           )}
         </div>
@@ -496,8 +566,15 @@ export function AdminDashboard() {
       {tab === 'users' && (
         <div className="card card-padded">
           <div className="section-header">
-            <h2 className="section-title" style={{ fontSize: 19 }}>User Management</h2>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <h2 className="section-title section-title-accent" style={{ fontSize: 19 }}>User Management</h2>
+            <form
+              style={{ display: 'flex', gap: 8 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                setUserPage(0);
+                setAppliedUserQuery(userQuery.trim());
+              }}
+            >
               <input
                 className="form-input"
                 placeholder="Search name or email..."
@@ -505,10 +582,10 @@ export function AdminDashboard() {
                 onChange={(e) => setUserQuery(e.target.value)}
                 style={{ width: 220 }}
               />
-              <button type="button" className="btn btn-navy btn-sm btn-rect" onClick={loadAllForDashboard}>
+              <button type="submit" className="btn btn-navy btn-sm btn-rect">
                 Search
               </button>
-            </div>
+            </form>
           </div>
           <div className="table-wrap">
             <table className="data-table">
@@ -523,46 +600,54 @@ export function AdminDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td style={{ fontWeight: 600 }}>{u.fullName}</td>
-                    <td>{u.email}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                        {(u.roles || []).map((r) => (
-                          <span key={r} className="badge badge-category">{r}</span>
-                        ))}
-                      </div>
-                    </td>
-                    <td>
-                      <span className={`badge ${u.accountStatus === 'ACTIVE' ? 'badge-active' : 'badge-danger'}`}>
-                        {u.accountStatus}
-                      </span>
-                    </td>
-                    <td style={{ color: 'var(--text-muted)' }}>{formatDate(u.createdAt)}</td>
-                    <td>
-                      {u.accountStatus === 'ACTIVE' ? (
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm btn-rect"
-                          onClick={() => handleUserStatus(u, 'DEACTIVATED')}
-                        >
-                          Deactivate
-                        </button>
-                      ) : u.accountStatus === 'DEACTIVATED' ? (
-                        <button
-                          type="button"
-                          className="btn btn-success btn-sm btn-rect"
-                          onClick={() => handleUserStatus(u, 'ACTIVE')}
-                        >
-                          Activate
-                        </button>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
+                {users.map((u) => {
+                  const isSelfOrAdmin = u.id === user?.id || (u.roles || []).includes('ADMIN');
+                  return (
+                    <tr key={u.id}>
+                      <td style={{ fontWeight: 600 }}>{u.fullName}</td>
+                      <td>{u.email}</td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                          {(u.roles || []).map((r) => (
+                            <span key={r} className="badge badge-category">{r}</span>
+                          ))}
+                        </div>
+                      </td>
+                      <td>
+                        <span className={`badge ${u.accountStatus === 'ACTIVE' ? 'badge-active' : 'badge-danger'}`}>
+                          {u.accountStatus}
+                        </span>
+                      </td>
+                      <td style={{ color: 'var(--text-muted)' }}>{formatDate(u.createdAt)}</td>
+                      <td>
+                        {isSelfOrAdmin ? (
+                          <span className="badge badge-muted">
+                            {u.id === user?.id ? 'You (Protected)' : 'Admin Protected'}
+                          </span>
+                        ) : u.accountStatus === 'ACTIVE' ? (
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm btn-rect"
+                            onClick={() => handleUserStatus(u, 'DEACTIVATED')}
+                          >
+                            Deactivate
+                          </button>
+                        ) : u.accountStatus === 'DEACTIVATED' ? (
+                          <button
+                            type="button"
+                            className="btn btn-success btn-sm btn-rect"
+                            onClick={() => handleUserStatus(u, 'ACTIVE')}
+                          >
+                            Activate
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
+            <PaginationBar pageMeta={userMeta} onPageChange={setUserPage} />
           </div>
         </div>
       )}
@@ -659,7 +744,7 @@ export function AdminDashboard() {
       {/* Complaints */}
       {tab === 'complaints' && (
         <div className="card card-padded">
-          <h2 className="section-title" style={{ fontSize: 19, marginBottom: 16 }}>Complaints &amp; Reports</h2>
+          <h2 className="section-title section-title-accent" style={{ fontSize: 19, marginBottom: 16 }}>Complaints &amp; Reports</h2>
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -699,6 +784,7 @@ export function AdminDashboard() {
                 )}
               </tbody>
             </table>
+            <PaginationBar pageMeta={compMeta} onPageChange={setCompPage} />
           </div>
         </div>
       )}
@@ -706,7 +792,7 @@ export function AdminDashboard() {
       {/* Audit Logs */}
       {tab === 'audit' && (
         <div className="card card-padded">
-          <h2 className="section-title" style={{ fontSize: 19, marginBottom: 16 }}>Immutable Audit Trail</h2>
+          <h2 className="section-title section-title-accent" style={{ fontSize: 19, marginBottom: 16 }}>Immutable Audit Trail</h2>
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -732,6 +818,7 @@ export function AdminDashboard() {
                 ))}
               </tbody>
             </table>
+            <PaginationBar pageMeta={auditMeta} onPageChange={setAuditPage} />
           </div>
         </div>
       )}
@@ -750,6 +837,21 @@ export function AdminDashboard() {
             <br />
             {reviewDetail.description}
           </p>
+
+          {Array.isArray(reviewDetail.fraudWarnings) && reviewDetail.fraudWarnings.length > 0 ? (
+            <div className="notice-error" style={{ marginBottom: 14, flexDirection: 'column', gap: 4 }}>
+              <strong>Automated Fraud &amp; Proof Warnings:</strong>
+              <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>
+                {reviewDetail.fraudWarnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <div className="notice-green" style={{ marginBottom: 14 }}>
+              Automated checks passed: IDENTITY proof present and no duplicate bank/UPI/phone conflicts found.
+            </div>
+          )}
 
           <div style={{ marginBottom: 16 }}>
             <h4 style={{ margin: '0 0 8px', color: 'var(--navy)' }}>Documents ({reviewDetail.documents?.length || 0})</h4>
@@ -797,17 +899,29 @@ export function AdminDashboard() {
               </select>
             </div>
             {decisionForm.action === 'APPROVE' && (
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
-                <input
-                  type="checkbox"
-                  checked={decisionForm.autoActivate}
-                  onChange={(e) => setDecisionForm((f) => ({ ...f, autoActivate: e.target.checked }))}
-                />
-                Auto-activate immediately (make public right away)
-              </label>
+              <>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600, color: 'var(--navy)' }}>
+                  <input
+                    type="checkbox"
+                    checked={decisionForm.verifiedIdentity}
+                    onChange={(e) => setDecisionForm((f) => ({ ...f, verifiedIdentity: e.target.checked }))}
+                  />
+                  I inspected the Recipient&apos;s IDENTITY proof and supporting documents
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
+                  <input
+                    type="checkbox"
+                    checked={decisionForm.autoActivate}
+                    onChange={(e) => setDecisionForm((f) => ({ ...f, autoActivate: e.target.checked }))}
+                  />
+                  Auto-activate immediately (make public right away)
+                </label>
+              </>
             )}
             <div className="form-group">
-              <label className="form-label">Admin Remarks</label>
+              <label className="form-label">
+                Admin Remarks {['APPROVE', 'REQUEST_CHANGES', 'REJECT'].includes(decisionForm.action) && <span className="req">*</span>}
+              </label>
               <textarea
                 rows={3}
                 className="form-textarea"

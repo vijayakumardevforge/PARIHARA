@@ -26,7 +26,8 @@ public final class CampaignDtos {
             @Size(max = 150) String bankAccountHolder,
             @Size(max = 50) String bankAccountNumber,
             @Size(max = 20) String bankIfsc,
-            @Size(max = 150) String bankName
+            @Size(max = 150) String bankName,
+            @Size(max = 100) String upiId
     ) {}
 
     public record CampaignUpdateRequest(
@@ -42,7 +43,8 @@ public final class CampaignDtos {
             @Size(max = 150) String bankAccountHolder,
             @Size(max = 50) String bankAccountNumber,
             @Size(max = 20) String bankIfsc,
-            @Size(max = 150) String bankName
+            @Size(max = 150) String bankName,
+            @Size(max = 100) String upiId
     ) {}
 
     public record ConsentRequest(boolean consentShareDetails) {}
@@ -68,6 +70,8 @@ public final class CampaignDtos {
             String bankAccountNumber,
             String bankIfsc,
             String bankName,
+            String upiId,
+            Long upiQrDocId,
             String notice
     ) {}
 
@@ -95,7 +99,8 @@ public final class CampaignDtos {
             CampaignStatus status,
             boolean verified,
             long supporterCount,
-            Instant createdAt
+            Instant createdAt,
+            Long imageDocId
     ) {}
 
     public record CampaignDetailResponse(
@@ -120,6 +125,7 @@ public final class CampaignDtos {
             ConsentedSupportDetailsResponse directSupportDetails,
             String directSupportDisclaimer,
             List<DocumentMetadataResponse> documents,
+            List<String> fraudWarnings,
             Instant createdAt,
             Instant updatedAt
     ) {}

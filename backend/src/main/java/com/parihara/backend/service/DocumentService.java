@@ -50,12 +50,17 @@ public class DocumentService {
         if (!c.getRecipient().getId().equals(recipient.getId())) {
             throw new ForbiddenOperationException("Only the campaign owner can upload documents");
         }
+        if (c.getStatus() != CampaignStatus.DRAFT && c.getStatus() != CampaignStatus.CHANGES_REQUESTED) {
+            throw new BadRequestException("Documents can only be uploaded in DRAFT or CHANGES_REQUESTED status");
+        }
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Uploaded file cannot be empty");
         }
 
         String contentType = file.getContentType() != null ? file.getContentType().toLowerCase() : "";
-        Set<String> allowed = docType == DocumentType.IMAGE ? IMAGE_MIME_TYPES : DOC_MIME_TYPES;
+        Set<String> allowed = (docType == DocumentType.IMAGE || docType == DocumentType.UPI_QR)
+                ? IMAGE_MIME_TYPES
+                : DOC_MIME_TYPES;
         if (!allowed.contains(contentType)) {
             throw new BadRequestException("Unsupported file type '" + contentType + "' for " + docType);
         }
@@ -121,6 +126,15 @@ public class DocumentService {
                 return doc;
             }
             throw new ForbiddenOperationException("Campaign image is not publicly accessible");
+        }
+
+        if (doc.getDocType() == DocumentType.UPI_QR) {
+            boolean tripleGateOpen = (c.getStatus() == CampaignStatus.APPROVED || c.getStatus() == CampaignStatus.ACTIVE)
+                    && optionalViewer != null && c.isConsentShareDetails();
+            if (isOwner || isAdmin || tripleGateOpen) {
+                return doc;
+            }
+            throw new ForbiddenOperationException("UPI QR code is protected under triple-gate disclosure");
         }
 
         // IDENTITY, MEDICAL, FINANCIAL documents: strictly Owner + ADMIN only

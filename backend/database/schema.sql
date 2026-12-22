@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS campaigns (
     bank_account_number      VARCHAR(50),
     bank_ifsc                VARCHAR(20),
     bank_name                VARCHAR(150),
+    upi_id                   VARCHAR(100),
     admin_remarks            TEXT,
     created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -61,7 +62,7 @@ CREATE TABLE IF NOT EXISTS campaign_documents (
     id              BIGSERIAL PRIMARY KEY,
     campaign_id     BIGINT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
     uploaded_by     BIGINT NOT NULL REFERENCES users(id),
-    doc_type        VARCHAR(20) NOT NULL CHECK (doc_type IN ('IMAGE', 'IDENTITY', 'MEDICAL', 'FINANCIAL')),
+    doc_type        VARCHAR(20) NOT NULL CHECK (doc_type IN ('IMAGE', 'IDENTITY', 'MEDICAL', 'FINANCIAL', 'UPI_QR')),
     file_name       VARCHAR(255) NOT NULL,
     content_type    VARCHAR(100) NOT NULL,
     file_size       BIGINT NOT NULL,

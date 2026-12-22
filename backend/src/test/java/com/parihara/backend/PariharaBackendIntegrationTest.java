@@ -100,7 +100,8 @@ class PariharaBackendIntegrationTest {
                 "Priya M",
                 "123456789012",
                 "SBIN0001234",
-                "State Bank of India"
+                "State Bank of India",
+                "priya@okaxis"
         );
         MvcResult createdRes = mockMvc.perform(post("/api/campaigns")
                         .header("Authorization", "Bearer " + priyaToken)
@@ -133,6 +134,17 @@ class PariharaBackendIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         long identityDocId = objectMapper.readTree(idRes.getResponse().getContentAsString()).get("id").asLong();
+
+        MockMultipartFile qrFile = new MockMultipartFile(
+                "file", "upi_qr.png", "image/png", "QRDATA".getBytes(StandardCharsets.UTF_8)
+        );
+        MvcResult qrRes = mockMvc.perform(multipart("/api/campaigns/" + campaignId + "/documents")
+                        .file(qrFile)
+                        .param("docType", "UPI_QR")
+                        .header("Authorization", "Bearer " + priyaToken))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long qrDocId = objectMapper.readTree(qrRes.getResponse().getContentAsString()).get("id").asLong();
 
         // 6. Submit campaign -> PENDING_REVIEW; verify hidden from Rahul & public
         mockMvc.perform(post("/api/campaigns/" + campaignId + "/submit")
@@ -173,10 +185,17 @@ class PariharaBackendIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
 
-        // 8. Private IDENTITY doc blocked for Rahul (403) & anonymous (403), allowed for Admin & Owner (200)
+        // 8. Private IDENTITY doc & UPI_QR triple-gate protection:
+        //    - IDENTITY: always blocked for Rahul & anonymous (403)
+        //    - UPI_QR: blocked for anonymous & Rahul when consent=false (403), revealed to Rahul only when consent=true (200)
         mockMvc.perform(get("/api/documents/" + identityDocId))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/documents/" + identityDocId)
+                        .header("Authorization", "Bearer " + rahulToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/documents/" + qrDocId))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/documents/" + qrDocId)
                         .header("Authorization", "Bearer " + rahulToken))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/documents/" + identityDocId)
@@ -198,6 +217,15 @@ class PariharaBackendIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.directSupportDetails").value(nullValue()));
 
+        // Logging donor support claim while recipient consent=false must be blocked (400)
+        mockMvc.perform(post("/api/campaigns/" + campaignId + "/acknowledgements")
+                        .header("Authorization", "Bearer " + rahulToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new DonorAcknowledgementRequest(new BigDecimal("1000.00"), "Should fail")
+                        )))
+                .andExpect(status().isBadRequest());
+
         mockMvc.perform(patch("/api/campaigns/" + campaignId + "/consent")
                         .header("Authorization", "Bearer " + priyaToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -212,7 +240,15 @@ class PariharaBackendIntegrationTest {
                         .header("Authorization", "Bearer " + rahulToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.directSupportDetails.bankIfsc").value("SBIN0001234"))
-                .andExpect(jsonPath("$.directSupportDetails.contactPhone").value("9876543210"));
+                .andExpect(jsonPath("$.directSupportDetails.contactPhone").value("9876543210"))
+                .andExpect(jsonPath("$.directSupportDetails.upiId").value("priya@okaxis"))
+                .andExpect(jsonPath("$.directSupportDetails.upiQrDocId").value(qrDocId));
+
+        mockMvc.perform(get("/api/documents/" + qrDocId)
+                        .header("Authorization", "Bearer " + rahulToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/documents/" + qrDocId))
+                .andExpect(status().isForbidden());
 
         // 10. Major edit on ACTIVE campaign forces PENDING_REVIEW & hides campaign
         CampaignUpdateRequest majorEdit = new CampaignUpdateRequest(
@@ -228,7 +264,8 @@ class PariharaBackendIntegrationTest {
                 "Priya M",
                 "123456789012",
                 "SBIN0001234",
-                "State Bank of India"
+                "State Bank of India",
+                "priya@okaxis"
         );
         mockMvc.perform(put("/api/campaigns/" + campaignId)
                         .header("Authorization", "Bearer " + priyaToken)
@@ -255,7 +292,7 @@ class PariharaBackendIntegrationTest {
                         )))
                 .andExpect(status().isBadRequest());
 
-        mockMvc.perform(post("/api/campaigns/" + campaignId + "/acknowledgements")
+        MvcResult rahulAckRes = mockMvc.perform(post("/api/campaigns/" + campaignId + "/acknowledgements")
                         .header("Authorization", "Bearer " + rahulToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
@@ -263,7 +300,43 @@ class PariharaBackendIntegrationTest {
                         )))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.verified").value(false))
-                .andExpect(jsonPath("$.supporterLabel", startsWith("Anonymous Supporter")));
+                .andExpect(jsonPath("$.supporterLabel", startsWith("Anonymous Supporter")))
+                .andReturn();
+        long rahulAckId = objectMapper.readTree(rahulAckRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Recipient views claims (sender name shown, email/phone hidden) & confirms receipt -> verified=true
+        mockMvc.perform(get("/api/recipient/acknowledgements")
+                        .header("Authorization", "Bearer " + priyaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].verified").value(false))
+                .andExpect(jsonPath("$[0].supporterLabel", startsWith("Rahul (")));
+
+        mockMvc.perform(post("/api/campaigns/" + campaignId + "/acknowledgements/" + rahulAckId + "/verify")
+                        .header("Authorization", "Bearer " + priyaToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"confirmReceived\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verified").value(true))
+                .andExpect(jsonPath("$.campaignReportedReceivedAmount").value(5000.0));
+
+        // Bogus claim rejected by recipient -> deleted cleanly
+        MvcResult fakeAckRes = mockMvc.perform(post("/api/campaigns/" + campaignId + "/acknowledgements")
+                        .header("Authorization", "Bearer " + rahulToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new DonorAcknowledgementRequest(new BigDecimal("999.00"), "Fake entry")
+                        )))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long fakeAckId = objectMapper.readTree(fakeAckRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/campaigns/" + campaignId + "/acknowledgements/" + fakeAckId + "/verify")
+                        .header("Authorization", "Bearer " + priyaToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"confirmReceived\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.confirmed").value(false));
 
         MvcResult ackList = mockMvc.perform(get("/api/campaigns/" + campaignId + "/acknowledgements")
                         .header("Authorization", "Bearer " + priyaToken))
@@ -336,10 +409,29 @@ class PariharaBackendIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.unreadCount", greaterThan(0)));
 
-        // 15. Account deactivation & deletion/anonymization
+        // 15. Account deactivation & deletion/anonymization + security guards
+        // Admin cannot deactivate own admin account
+        long adminId = objectMapper.readTree(
+                mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + adminToken))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()
+        ).get("id").asLong();
+        mockMvc.perform(patch("/api/admin/users/" + adminId + "/status")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accountStatus\":\"DEACTIVATED\"}"))
+                .andExpect(status().isBadRequest());
+
         mockMvc.perform(delete("/api/users/me")
                         .header("Authorization", "Bearer " + rahulToken))
                 .andExpect(status().isOk());
+
+        // Stale deleted-user JWT must not crash public endpoints or throw unhandled filter exception
+        mockMvc.perform(get("/api/campaigns")
+                        .header("Authorization", "Bearer " + rahulToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "Bearer " + rahulToken))
+                .andExpect(status().isUnauthorized());
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -374,7 +466,7 @@ class PariharaBackendIntegrationTest {
         CampaignCreateRequest req1 = new CampaignCreateRequest(
                 categoryId, "Medical Emergency Fund", "Surgery costs", "Urgent surgery support",
                 new BigDecimal("50000.00"), LocalDate.now().plusDays(15), true,
-                "9000011111", "dual@test.local", "Dual User", "9988776655", "HDFC0001111", "HDFC Bank"
+                "9000011111", "dual@test.local", "Dual User", "9988776655", "HDFC0001111", "HDFC Bank", null
         );
         long c1Id = objectMapper.readTree(
                 mockMvc.perform(post("/api/campaigns")
@@ -383,6 +475,20 @@ class PariharaBackendIntegrationTest {
                                 .content(objectMapper.writeValueAsString(req1)))
                         .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()
         ).get("id").asLong();
+
+        // Empty submission without documents must fail; uploading doc then allows submit
+        mockMvc.perform(post("/api/campaigns/" + c1Id + "/submit")
+                        .header("Authorization", "Bearer " + dualToken))
+                .andExpect(status().isBadRequest());
+
+        MockMultipartFile proofDoc = new MockMultipartFile(
+                "file", "id_card.pdf", "application/pdf", "PDFDATA".getBytes(StandardCharsets.UTF_8)
+        );
+        mockMvc.perform(multipart("/api/campaigns/" + c1Id + "/documents")
+                        .file(proofDoc)
+                        .param("docType", "IDENTITY")
+                        .header("Authorization", "Bearer " + dualToken))
+                .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/campaigns/" + c1Id + "/submit")
                         .header("Authorization", "Bearer " + dualToken))

@@ -5,6 +5,38 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8085';
 export const TOKEN_KEY = 'parihara_token';
 export const USER_KEY = 'parihara_user';
 
+export function getStoredToken() {
+  return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function getStoredUser() {
+  try {
+    const raw = localStorage.getItem(USER_KEY) || sessionStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredAuth(authResponse, rememberMe = true) {
+  clearStoredAuth();
+  const target = rememberMe ? localStorage : sessionStorage;
+  target.setItem(TOKEN_KEY, authResponse.token);
+  target.setItem(USER_KEY, JSON.stringify(authResponse.user));
+}
+
+export function updateStoredUser(profile) {
+  const target = localStorage.getItem(TOKEN_KEY) ? localStorage : sessionStorage;
+  target.setItem(USER_KEY, JSON.stringify(profile));
+}
+
+export function clearStoredAuth() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(USER_KEY);
+}
+
 const api = axios.create({
   baseURL: API_BASE,
   headers: {
@@ -13,7 +45,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = getStoredToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -24,8 +56,7 @@ api.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401 && !err.config?.url?.includes('/api/auth/login')) {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(USER_KEY);
+      clearStoredAuth();
       window.dispatchEvent(new CustomEvent('parihara:unauthorized'));
     }
     return Promise.reject(err);

@@ -4,5 +4,6 @@ public enum DocumentType {
     IMAGE,
     IDENTITY,
     MEDICAL,
-    FINANCIAL
+    FINANCIAL,
+    UPI_QR
 }

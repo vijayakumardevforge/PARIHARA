@@ -52,4 +52,31 @@ public final class SupportDtos {
             boolean verified,
             Instant acknowledgedAt
     ) {}
+
+    public record VerifySupportClaimRequest(
+            boolean confirmReceived
+    ) {}
+
+    public record VerifyClaimOutcomeResponse(
+            Long supportId,
+            boolean confirmed,
+            boolean verified,
+            BigDecimal campaignReportedReceivedAmount,
+            CampaignStatus campaignStatus,
+            String message
+    ) {}
+
+    public record RecipientSupportClaimResponse(
+            Long id,
+            String uniqueRef,
+            Long campaignId,
+            String campaignRef,
+            String campaignTitle,
+            CampaignStatus campaignStatus,
+            String supporterLabel,
+            BigDecimal amount,
+            String acknowledgementNote,
+            boolean verified,
+            Instant createdAt
+    ) {}
 }

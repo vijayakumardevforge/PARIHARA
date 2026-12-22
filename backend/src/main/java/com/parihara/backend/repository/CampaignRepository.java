@@ -43,4 +43,14 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 
     @Query("SELECT COALESCE(SUM(c.reportedReceivedAmount), 0) FROM Campaign c WHERE c.status IN :statuses")
     BigDecimal sumReceivedAmountByStatusIn(@Param("statuses") List<CampaignStatus> statuses);
+
+    long countByRecipientIdNotAndBankAccountNumber(Long recipientId, String bankAccountNumber);
+
+    long countByRecipientIdNotAndUpiIdIgnoreCase(Long recipientId, String upiId);
+
+    long countByRecipientIdNotAndContactPhone(Long recipientId, String contactPhone);
+
+    long countByRecipientIdAndStatusIn(Long recipientId, List<CampaignStatus> statuses);
+
+    long countByIdNotAndTitleIgnoreCaseAndStatusIn(Long campaignId, String title, List<CampaignStatus> statuses);
 }

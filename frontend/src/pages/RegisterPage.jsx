@@ -69,8 +69,8 @@ export function RegisterPage() {
   return (
     <div className="auth-page">
       <div className="auth-card">
-        {/* Left Navy Brand Panel */}
-        <div className="auth-visual-navy">
+        {/* Left Forest Green Brand Panel */}
+        <div className="auth-visual-forest">
           <img
             src="/images/register-bg.jpg"
             alt=""
@@ -83,7 +83,7 @@ export function RegisterPage() {
 
           <div style={{ position: 'relative', zIndex: 2 }}>
             <Link to="/">
-              <BrandLogo dark size="md" />
+              <BrandLogo dark size="md" showTagline />
             </Link>
             <p
               style={{
@@ -92,17 +92,27 @@ export function RegisterPage() {
                 fontWeight: 700,
                 margin: '28px 0 12px',
                 lineHeight: 1.15,
+                color: '#F7F2E8',
               }}
             >
               Together, We Can Make a Difference.
             </p>
-            <p style={{ margin: 0, fontSize: 13.5, color: 'rgba(255,255,255,0.85)', lineHeight: 1.6 }}>
+            <p style={{ margin: 0, fontSize: 13.5, color: 'rgba(247,242,232,0.85)', lineHeight: 1.6 }}>
               One account lets you act as a Donor, a Recipient, or both. No OTP, zero platform
               fees, and admin-verified campaigns.
             </p>
           </div>
 
-          <div style={{ position: 'relative', zIndex: 2, fontSize: 12, color: 'rgba(255,255,255,0.75)' }}>
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 2,
+              fontSize: 12.5,
+              color: 'rgba(203, 216, 197, 0.9)',
+              borderTop: '1px solid rgba(203, 216, 197, 0.2)',
+              paddingTop: 14,
+            }}
+          >
             All donations happen directly off-platform with recipient consent.
           </div>
         </div>
@@ -110,11 +120,11 @@ export function RegisterPage() {
         {/* Right Form Panel */}
         <div className="auth-form-panel">
           <div>
-            <h1 style={{ margin: '0 0 6px', fontSize: 26, fontWeight: 800, color: 'var(--navy)' }}>
+            <h1 style={{ margin: '0 0 6px', fontSize: 26, fontWeight: 700, color: 'var(--forest)', letterSpacing: '-0.02em' }}>
               Create Account
             </h1>
             <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14 }}>
-              Join Parihara and be a part of the change.
+              Join Parihara and support verified causes transparently.
             </p>
           </div>
 
@@ -231,7 +241,7 @@ export function RegisterPage() {
 
             <div className="form-group">
               <span className="form-label">Select Role</span>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+              <div className="role-choice-grid">
                 {[
                   { key: 'DONOR', label: 'Donor' },
                   { key: 'RECIPIENT', label: 'Recipient' },
@@ -243,9 +253,9 @@ export function RegisterPage() {
                     onClick={() => setField('roleChoice', opt.key)}
                     className="btn btn-sm btn-rect"
                     style={{
-                      background: form.roleChoice === opt.key ? '#e6f0fb' : '#fff',
-                      color: form.roleChoice === opt.key ? 'var(--navy)' : 'var(--text-secondary)',
-                      borderColor: form.roleChoice === opt.key ? 'var(--navy)' : 'var(--border)',
+                      background: form.roleChoice === opt.key ? 'var(--sage-soft)' : '#ffffff',
+                      color: form.roleChoice === opt.key ? 'var(--forest)' : 'var(--text-secondary)',
+                      borderColor: form.roleChoice === opt.key ? 'var(--forest)' : 'var(--border)',
                     }}
                   >
                     {opt.label}
@@ -279,7 +289,7 @@ export function RegisterPage() {
 
           <p style={{ margin: 0, textAlign: 'center', fontSize: 13.5, color: 'var(--text-secondary)' }}>
             Already have an account?{' '}
-            <Link to="/login" style={{ color: 'var(--navy)', fontWeight: 700 }}>
+            <Link to="/login" style={{ color: 'var(--forest)', fontWeight: 700 }}>
               Login
             </Link>
           </p>

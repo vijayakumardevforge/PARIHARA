@@ -1,4 +1,4 @@
-# PARIHARA – Direct Donor-Recipient Fundraising Information Platformm
+# PARIHARA – Direct Donor-Recipient Fundraising Information Platform
 
 Parihara connects individuals seeking financial assistance (`Recipients`) with supporters (`Donors`) through Admin-verified campaigns while keeping all money transfers strictly **off-platform**.
 

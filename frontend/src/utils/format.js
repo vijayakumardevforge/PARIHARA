@@ -38,7 +38,7 @@ export function getCategoryFallbackImage(categoryName = '') {
   const name = categoryName.toLowerCase();
   if (name.includes('educat')) return '/images/campaign-education.jpg';
   if (name.includes('medic') || name.includes('health')) return '/images/campaign-medical.jpg';
-  if (name.includes('disast') || name.includes('flood') || name.includes('relief')) {
+  if (name.includes('disast') || name.includes('flood') || name.includes('relief') || name.includes('emerg')) {
     return '/images/campaign-disaster.jpg';
   }
   return '/images/campaign-education.jpg';
@@ -53,10 +53,29 @@ export function getInitials(name = 'U') {
     .join('') || 'U';
 }
 
+function toLocalIsoDate(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getTodayLocalIso() {
+  return toLocalIsoDate(new Date());
+}
+
 export function getTomorrowIso() {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  return toLocalIsoDate(d);
+}
+
+export function getDaysRemaining(deadlineStr) {
+  if (!deadlineStr) return null;
+  const end = new Date(`${deadlineStr}T23:59:59`);
+  if (Number.isNaN(end.getTime())) return null;
+  const diffMs = end.getTime() - Date.now();
+  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 }
 
 export const STATUS_META = {
@@ -66,9 +85,9 @@ export const STATUS_META = {
   CHANGES_REQUESTED: { label: 'Changes Requested', cls: 'badge-warning' },
   APPROVED: { label: 'Approved', cls: 'badge-active' },
   ACTIVE: { label: 'Active', cls: 'badge-active' },
-  COMPLETED: { label: 'Completed', cls: 'badge-purple' },
+  COMPLETED: { label: 'Completed', cls: 'badge-forest' },
   EXPIRED: { label: 'Expired', cls: 'badge-muted' },
   REJECTED: { label: 'Rejected', cls: 'badge-danger' },
-  SUSPENDED: { label: 'Suspended', cls: 'badge-danger' },
+  SUSPENDED: { label: 'Suspended', cls: 'badge-suspended' },
   CANCELLED: { label: 'Cancelled', cls: 'badge-muted' },
 };

@@ -5,8 +5,11 @@ import com.parihara.backend.dto.GovernanceDtos.AccountStatusUpdateRequest;
 import com.parihara.backend.dto.GovernanceDtos.AdminStatsResponse;
 import com.parihara.backend.dto.GovernanceDtos.AuditLogResponse;
 import com.parihara.backend.entity.User;
+import com.parihara.backend.entity.enums.AccountStatus;
 import com.parihara.backend.entity.enums.CampaignStatus;
 import com.parihara.backend.entity.enums.ComplaintStatus;
+import com.parihara.backend.entity.enums.RoleName;
+import com.parihara.backend.exception.BadRequestException;
 import com.parihara.backend.exception.ResourceNotFoundException;
 import com.parihara.backend.repository.AuditLogRepository;
 import com.parihara.backend.repository.CampaignRepository;
@@ -68,7 +71,9 @@ public class AdminDashboardService {
                 byStatus,
                 targetTotal,
                 receivedTotal,
-                openComplaints
+                openComplaints,
+                userRepository.countByRole(RoleName.DONOR),
+                userRepository.countByRole(RoleName.RECIPIENT)
         );
     }
 
@@ -81,8 +86,17 @@ public class AdminDashboardService {
 
     @Transactional
     public UserProfileResponse updateUserStatus(Long adminId, Long targetUserId, AccountStatusUpdateRequest req) {
+        if (adminId.equals(targetUserId)) {
+            throw new BadRequestException("Admins cannot change their own account status");
+        }
         User target = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (target.hasRole(RoleName.ADMIN)) {
+            throw new BadRequestException("Cannot change account status of an ADMIN user");
+        }
+        if (req.accountStatus() == AccountStatus.DELETED) {
+            throw new BadRequestException("Use self-service account deletion for anonymization; set ACTIVE or DEACTIVATED here");
+        }
         String prev = target.getAccountStatus().name();
         target.setAccountStatus(req.accountStatus());
         User saved = userRepository.save(target);
