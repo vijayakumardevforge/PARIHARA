@@ -509,6 +509,39 @@ class PariharaBackendIntegrationTest {
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.publicShareEnabled").value(false));
 
+        // On ACTIVE campaign: IMAGE and UPI_QR can still be updated, while IDENTITY/MEDICAL/FINANCIAL remain locked
+        MockMultipartFile coverImg = new MockMultipartFile(
+                "file", "cover.jpg", "image/jpeg", "JPGDATA".getBytes(StandardCharsets.UTF_8)
+        );
+        MockMultipartFile qrImg = new MockMultipartFile(
+                "file", "upi_qr.png", "image/png", "PNGDATA".getBytes(StandardCharsets.UTF_8)
+        );
+        mockMvc.perform(multipart("/api/campaigns/" + c1Id + "/documents")
+                        .file(coverImg)
+                        .param("docType", "IMAGE")
+                        .header("Authorization", "Bearer " + dualToken))
+                .andExpect(status().isCreated());
+        mockMvc.perform(multipart("/api/campaigns/" + c1Id + "/documents")
+                        .file(qrImg)
+                        .param("docType", "UPI_QR")
+                        .header("Authorization", "Bearer " + dualToken))
+                .andExpect(status().isCreated());
+        mockMvc.perform(multipart("/api/campaigns/" + c1Id + "/documents")
+                        .file(proofDoc)
+                        .param("docType", "IDENTITY")
+                        .header("Authorization", "Bearer " + dualToken))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(multipart("/api/campaigns/" + c1Id + "/documents")
+                        .file(proofDoc)
+                        .param("docType", "MEDICAL")
+                        .header("Authorization", "Bearer " + dualToken))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(multipart("/api/campaigns/" + c1Id + "/documents")
+                        .file(proofDoc)
+                        .param("docType", "FINANCIAL")
+                        .header("Authorization", "Bearer " + dualToken))
+                .andExpect(status().isBadRequest());
+
         String c1Ref = campaignRepository.findById(c1Id).orElseThrow().getUniqueRef();
         mockMvc.perform(get("/api/campaigns/share/" + c1Ref))
                 .andExpect(status().isForbidden());

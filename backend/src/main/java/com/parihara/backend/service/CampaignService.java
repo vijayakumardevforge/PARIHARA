@@ -588,7 +588,7 @@ public class CampaignService {
 
     public CampaignSummaryResponse toSummaryResponse(Campaign c) {
         List<CampaignDocument> images = documentRepository.findByCampaignIdAndDocTypeOrderByUploadedAtDesc(c.getId(), DocumentType.IMAGE);
-        Long imageDocId = images.isEmpty() ? null : images.get(images.size() - 1).getId();
+        Long imageDocId = images.isEmpty() ? null : images.get(0).getId();
         return toSummaryResponse(c, imageDocId);
     }
 

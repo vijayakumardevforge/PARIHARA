@@ -15,6 +15,6 @@ public interface CampaignDocumentRepository extends JpaRepository<CampaignDocume
     long countByCampaignId(Long campaignId);
     long countByCampaignIdAndDocType(Long campaignId, DocumentType docType);
 
-    @Query("SELECT d.campaign.id, MIN(d.id) FROM CampaignDocument d WHERE d.campaign.id IN :campaignIds AND d.docType = :docType GROUP BY d.campaign.id")
+    @Query("SELECT d.campaign.id, MAX(d.id) FROM CampaignDocument d WHERE d.campaign.id IN :campaignIds AND d.docType = :docType GROUP BY d.campaign.id")
     List<Object[]> findFirstDocIdsByCampaignIds(@Param("campaignIds") Collection<Long> campaignIds, @Param("docType") DocumentType docType);
 }

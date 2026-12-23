@@ -99,6 +99,9 @@ export function CampaignWizardPage() {
         setCampaignId(detail.id);
         setStatus(detail.status);
         setDocs(detail.documents || []);
+        if (['APPROVED', 'ACTIVE'].includes(detail.status)) {
+          setDocType('IMAGE');
+        }
         setForm({
           categoryId: String(detail.categoryId),
           title: detail.title || '',
@@ -330,7 +333,11 @@ export function CampaignWizardPage() {
   }
 
   const isLiveEdit = isEdit && ['APPROVED', 'ACTIVE'].includes(status);
-  const canUploadDocs = ['DRAFT', 'CHANGES_REQUESTED'].includes(status);
+  const canUploadAllDocs = ['DRAFT', 'CHANGES_REQUESTED'].includes(status);
+  const canUploadPublicMediaOnly = ['APPROVED', 'ACTIVE'].includes(status);
+  const canUploadType = (type) => canUploadAllDocs || (canUploadPublicMediaOnly && (type === 'IMAGE' || type === 'UPI_QR'));
+  const canUploadCurrentType = canUploadType(docType);
+  const canUploadUpiQr = canUploadType('UPI_QR');
 
   return (
     <div style={{ minHeight: '100vh', paddingBottom: 60 }}>
@@ -597,8 +604,8 @@ export function CampaignWizardPage() {
                     <label className="form-label">UPI QR Code Image (Optional)</label>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                       <label
-                        className={`btn btn-outline btn-sm btn-rect ${!canUploadDocs ? 'disabled' : ''}`}
-                        style={{ cursor: !canUploadDocs ? 'not-allowed' : uploading ? 'wait' : 'pointer' }}
+                        className={`btn btn-outline btn-sm btn-rect ${!canUploadUpiQr ? 'disabled' : ''}`}
+                        style={{ cursor: !canUploadUpiQr ? 'not-allowed' : uploading ? 'wait' : 'pointer' }}
                       >
                         <Upload size={14} />
                         {uploading ? 'Uploading...' : latestUpiQrDoc ? 'Replace QR Image' : 'Upload QR Image'}
@@ -607,7 +614,7 @@ export function CampaignWizardPage() {
                           accept="image/jpeg,image/png,image/webp"
                           style={{ display: 'none' }}
                           onChange={(e) => handleFileUpload(e, 'UPI_QR')}
-                          disabled={uploading || !canUploadDocs}
+                          disabled={uploading || !canUploadUpiQr}
                         />
                       </label>
                       {latestUpiQrDoc && (
@@ -639,7 +646,17 @@ export function CampaignWizardPage() {
                 </span>
               </div>
 
-              {!canUploadDocs && (
+              {canUploadPublicMediaOnly ? (
+                <div className="notice-amber">
+                  <AlertTriangle size={17} style={{ flexShrink: 0 }} />
+                  <span>
+                    Verification documents (<strong>IDENTITY</strong>, <strong>MEDICAL</strong>,{' '}
+                    <strong>FINANCIAL</strong>) are locked while this campaign is <strong>{status}</strong>.
+                    You can still update the <strong>IMAGE (Public Cover)</strong> and{' '}
+                    <strong>UPI_QR</strong> below.
+                  </span>
+                </div>
+              ) : !canUploadAllDocs && (
                 <div className="notice-amber">
                   <AlertTriangle size={17} style={{ flexShrink: 0 }} />
                   <span>
@@ -656,7 +673,7 @@ export function CampaignWizardPage() {
                   padding: 24,
                   textAlign: 'center',
                   background: 'var(--surface-alt)',
-                  opacity: canUploadDocs ? 1 : 0.6,
+                  opacity: canUploadAllDocs || canUploadPublicMediaOnly ? 1 : 0.6,
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
@@ -666,21 +683,25 @@ export function CampaignWizardPage() {
                     { key: 'FINANCIAL', label: 'FINANCIAL (Private)' },
                     { key: 'IMAGE', label: 'IMAGE (Public Cover)' },
                     { key: 'UPI_QR', label: 'UPI_QR (Private QR)' },
-                  ].map((t) => (
-                    <button
-                      key={t.key}
-                      type="button"
-                      onClick={() => setDocType(t.key)}
-                      className={`btn btn-sm btn-rect ${docType === t.key ? 'btn-navy' : 'btn-outline'}`}
-                      disabled={!canUploadDocs}
-                    >
-                      {t.key === 'IMAGE' || t.key === 'UPI_QR' ? <ImageIcon size={14} /> : <FileText size={14} />} {t.label}
-                    </button>
-                  ))}
+                  ].map((t) => {
+                    const typeAllowed = canUploadType(t.key);
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => typeAllowed && setDocType(t.key)}
+                        className={`btn btn-sm btn-rect ${docType === t.key ? 'btn-navy' : 'btn-outline'}`}
+                        disabled={!typeAllowed}
+                        style={{ opacity: typeAllowed ? 1 : 0.5, cursor: typeAllowed ? 'pointer' : 'not-allowed' }}
+                      >
+                        {t.key === 'IMAGE' || t.key === 'UPI_QR' ? <ImageIcon size={14} /> : <FileText size={14} />} {t.label}
+                      </button>
+                    );
+                  })}
                 </div>
                 <label
-                  className={`btn btn-orange btn-rect ${!canUploadDocs ? 'disabled' : ''}`}
-                  style={{ cursor: !canUploadDocs ? 'not-allowed' : uploading ? 'wait' : 'pointer' }}
+                  className={`btn btn-orange btn-rect ${!canUploadCurrentType ? 'disabled' : ''}`}
+                  style={{ cursor: !canUploadCurrentType ? 'not-allowed' : uploading ? 'wait' : 'pointer' }}
                 >
                   <Upload size={16} />
                   {uploading ? 'Uploading...' : `Upload ${docType} File (Max 10MB)`}
@@ -689,7 +710,7 @@ export function CampaignWizardPage() {
                     accept={docType === 'IMAGE' || docType === 'UPI_QR' ? 'image/jpeg,image/png,image/webp' : 'application/pdf,image/jpeg,image/png'}
                     style={{ display: 'none' }}
                     onChange={handleFileUpload}
-                    disabled={uploading || !canUploadDocs}
+                    disabled={uploading || !canUploadCurrentType}
                   />
                 </label>
                 <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>

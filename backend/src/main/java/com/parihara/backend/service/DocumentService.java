@@ -50,7 +50,17 @@ public class DocumentService {
         if (!c.getRecipient().getId().equals(recipient.getId())) {
             throw new ForbiddenOperationException("Only the campaign owner can upload documents");
         }
-        if (c.getStatus() != CampaignStatus.DRAFT && c.getStatus() != CampaignStatus.CHANGES_REQUESTED) {
+        boolean isDraftOrChanges = c.getStatus() == CampaignStatus.DRAFT
+                || c.getStatus() == CampaignStatus.CHANGES_REQUESTED;
+        boolean isLiveEditableMedia = (c.getStatus() == CampaignStatus.APPROVED || c.getStatus() == CampaignStatus.ACTIVE)
+                && (docType == DocumentType.IMAGE || docType == DocumentType.UPI_QR);
+
+        if (!isDraftOrChanges && !isLiveEditableMedia) {
+            if (c.getStatus() == CampaignStatus.APPROVED || c.getStatus() == CampaignStatus.ACTIVE) {
+                throw new BadRequestException(
+                        "IDENTITY, MEDICAL, and FINANCIAL documents are locked once a campaign is approved or active. Only Public Cover (IMAGE) and UPI QR (UPI_QR) can be updated."
+                );
+            }
             throw new BadRequestException("Documents can only be uploaded in DRAFT or CHANGES_REQUESTED status");
         }
         if (file == null || file.isEmpty()) {
