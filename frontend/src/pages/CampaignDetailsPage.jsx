@@ -336,11 +336,14 @@ export function CampaignDetailsPage() {
           <ArrowLeft size={16} /> {isAuthenticated ? 'Back to Dashboard' : 'Back to Campaigns'}
         </Link>
 
-        {/* Main 3-Column Hero Card */}
-        <div className="card card-padded">
-          <div className="detail-grid">
-            {/* Left: Image & Thumbnails */}
-            <div>
+        {/* Balanced 2-Column Layout: Left Main Stack (Hero + About + History) | Right Sidebar (Recipient Info + Actions) */}
+        <div className="detail-layout">
+          <div className="detail-main-col">
+            {/* Hero Summary Card */}
+            <div className="card card-padded">
+              <div className="detail-hero-grid">
+                {/* Left: Image & Thumbnails */}
+                <div>
               <div style={{ position: 'relative', borderRadius: 14, overflow: 'hidden', height: 260, background: 'var(--sage-soft)', border: '1px solid var(--border)' }}>
                 <img
                   src={heroImgSrc}
@@ -486,20 +489,135 @@ export function CampaignDetailsPage() {
                 </div>
               )}
             </div>
+          </div>
+        </div>
 
-            {/* Right: Triple-Gated Recipient Information Card */}
-            <aside className="detail-sidebar-right">
-              <div
-                style={{
-                  border: '1px solid var(--border)',
-                  borderRadius: 16,
-                  padding: 18,
-                  background: 'var(--cream)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                }}
-              >
+            {/* About This Campaign */}
+            <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div>
+                <h2 className="section-title section-title-accent" style={{ margin: '0 0 12px', fontSize: 19 }}>
+                  About This Campaign
+                </h2>
+                <p style={{ margin: 0, fontSize: 14.5, color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>
+                  {campaign.description}
+                </p>
+              </div>
+
+              {campaign.verified && (
+                <div className="notice-amber">
+                  <ShieldCheck size={17} style={{ flexShrink: 0 }} />
+                  <span>This campaign has been admin-verified for authenticity.</span>
+                </div>
+              )}
+
+              {/* Restricted docs visible only to Owner / Admin */}
+              {privateDocs.length > 0 && (
+                <div>
+                  <h3 style={{ margin: '8px 0 10px', fontSize: 15, color: 'var(--navy)' }}>
+                    Restricted Verification Documents (Owner / Admin Only)
+                  </h3>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                    {privateDocs.map((doc) => (
+                      <button
+                        key={doc.id}
+                        type="button"
+                        className="btn btn-outline btn-sm btn-rect"
+                        onClick={() => setViewingDoc(doc)}
+                      >
+                        <FileText size={14} /> {doc.docType}: {doc.fileName}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Support Acknowledgements History (Donor PII Masked) */}
+            <div className="card card-padded">
+              <div className="section-header" style={{ marginBottom: 12 }}>
+                <h2 className="section-title section-title-accent" style={{ margin: 0, fontSize: 18 }}>
+                  Self-Reported Support History
+                </h2>
+                <span className="badge badge-muted">
+                  {isOwner ? 'Sender Name Shown · Email/Phone Protected' : 'Donor PII Masked'}
+                </span>
+              </div>
+
+              {claimFeedback.text && (
+                <div className={claimFeedback.type === 'error' ? 'notice-error' : 'notice-green'} style={{ marginBottom: 14 }}>
+                  {claimFeedback.text}
+                </div>
+              )}
+
+              {acks.length === 0 ? (
+                <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14 }}>
+                  No self-reported support updates logged yet.
+                </p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Reference</th>
+                        <th>Entered By</th>
+                        <th>Amount (INR)</th>
+                        <th>Note</th>
+                        <th>Status</th>
+                        <th>When</th>
+                        {isOwner && campaign.status === 'ACTIVE' && <th>Recipient Action</th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {acks.map((item) => (
+                        <tr key={item.id}>
+                          <td><strong>{item.uniqueRef}</strong></td>
+                          <td>{item.supporterLabel}</td>
+                          <td><strong>{formatINR(item.amount)}</strong></td>
+                          <td style={{ color: 'var(--text-secondary)' }}>{item.acknowledgementNote || '—'}</td>
+                          <td>
+                            <span className={`badge ${item.verified ? 'badge-active' : 'badge-warning'}`}>
+                              {item.verified ? 'Verified' : 'Unverified'}
+                            </span>
+                          </td>
+                          <td style={{ color: 'var(--text-muted)' }}>{timeAgo(item.createdAt)}</td>
+                          {isOwner && campaign.status === 'ACTIVE' && (
+                            <td>
+                              {item.enteredByRole === 'DONOR' && !item.verified ? (
+                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                  <button
+                                    type="button"
+                                    className="btn btn-success btn-sm btn-rect"
+                                    onClick={() => handleVerifyClaimInline(item, true)}
+                                  >
+                                    Confirm Received
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-danger btn-sm btn-rect"
+                                    onClick={() => handleVerifyClaimInline(item, false)}
+                                  >
+                                    Not Received
+                                  </button>
+                                </div>
+                              ) : item.verified ? (
+                                <span style={{ fontSize: 12, color: 'var(--green-dark)', fontWeight: 600 }}>Verified</span>
+                              ) : (
+                                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>—</span>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Sidebar: Triple-Gated Recipient Info + Disclaimer + Support Actions */}
+          <aside className="detail-sidebar-right">
+            <div className="card card-padded" style={{ padding: 18, background: 'var(--cream)', display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--navy)', fontWeight: 700 }}>
                   <User size={18} />
                   <span>Recipient Information</span>
@@ -720,53 +838,8 @@ export function CampaignDetailsPage() {
                     <Flag size={14} /> Report this campaign
                   </button>
                 )}
-              </div>
-            </aside>
-          </div>
-        </div>
-
-        {/* Lower Section: About + Disclaimer + Actions */}
-        <div className="detail-lower-grid">
-          <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div>
-              <h2 className="section-title section-title-accent" style={{ margin: '0 0 12px', fontSize: 19 }}>
-                About This Campaign
-              </h2>
-              <p style={{ margin: 0, fontSize: 14.5, color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>
-                {campaign.description}
-              </p>
             </div>
 
-            {campaign.verified && (
-              <div className="notice-amber">
-                <ShieldCheck size={17} style={{ flexShrink: 0 }} />
-                <span>This campaign has been admin-verified for authenticity.</span>
-              </div>
-            )}
-
-            {/* Restricted docs visible only to Owner / Admin */}
-            {privateDocs.length > 0 && (
-              <div>
-                <h3 style={{ margin: '8px 0 10px', fontSize: 15, color: 'var(--navy)' }}>
-                  Restricted Verification Documents (Owner / Admin Only)
-                </h3>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                  {privateDocs.map((doc) => (
-                    <button
-                      key={doc.id}
-                      type="button"
-                      className="btn btn-outline btn-sm btn-rect"
-                      onClick={() => setViewingDoc(doc)}
-                    >
-                      <FileText size={14} /> {doc.docType}: {doc.fileName}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="notice-info">
               <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>{campaign.directSupportDisclaimer}</span>
@@ -838,89 +911,7 @@ export function CampaignDetailsPage() {
                 Manage / Edit My Campaign
               </Link>
             )}
-          </div>
-        </div>
-
-        {/* Support Acknowledgements History (Donor PII Masked) */}
-        <div className="card card-padded" style={{ marginTop: 22 }}>
-          <div className="section-header" style={{ marginBottom: 12 }}>
-            <h2 className="section-title section-title-accent" style={{ margin: 0, fontSize: 18 }}>
-              Self-Reported Support History
-            </h2>
-            <span className="badge badge-muted">
-              {isOwner ? 'Sender Name Shown · Email/Phone Protected' : 'Donor PII Masked'}
-            </span>
-          </div>
-
-          {claimFeedback.text && (
-            <div className={claimFeedback.type === 'error' ? 'notice-error' : 'notice-green'} style={{ marginBottom: 14 }}>
-              {claimFeedback.text}
-            </div>
-          )}
-
-          {acks.length === 0 ? (
-            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14 }}>
-              No self-reported support updates logged yet.
-            </p>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Reference</th>
-                    <th>Entered By</th>
-                    <th>Amount (INR)</th>
-                    <th>Note</th>
-                    <th>Status</th>
-                    <th>When</th>
-                    {isOwner && campaign.status === 'ACTIVE' && <th>Recipient Action</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {acks.map((item) => (
-                    <tr key={item.id}>
-                      <td><strong>{item.uniqueRef}</strong></td>
-                      <td>{item.supporterLabel}</td>
-                      <td><strong>{formatINR(item.amount)}</strong></td>
-                      <td style={{ color: 'var(--text-secondary)' }}>{item.acknowledgementNote || '—'}</td>
-                      <td>
-                        <span className={`badge ${item.verified ? 'badge-active' : 'badge-warning'}`}>
-                          {item.verified ? 'Verified' : 'Unverified'}
-                        </span>
-                      </td>
-                      <td style={{ color: 'var(--text-muted)' }}>{timeAgo(item.createdAt)}</td>
-                      {isOwner && campaign.status === 'ACTIVE' && (
-                        <td>
-                          {item.enteredByRole === 'DONOR' && !item.verified ? (
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                              <button
-                                type="button"
-                                className="btn btn-success btn-sm btn-rect"
-                                onClick={() => handleVerifyClaimInline(item, true)}
-                              >
-                                Confirm Received
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-danger btn-sm btn-rect"
-                                onClick={() => handleVerifyClaimInline(item, false)}
-                              >
-                                Not Received
-                              </button>
-                            </div>
-                          ) : item.verified ? (
-                            <span style={{ fontSize: 12, color: 'var(--green-dark)', fontWeight: 600 }}>Verified</span>
-                          ) : (
-                            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>—</span>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          </aside>
         </div>
       </div>
 

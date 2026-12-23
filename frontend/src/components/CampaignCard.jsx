@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, Share2, Users } from 'lucide-react';
+import { Calendar, Users } from 'lucide-react';
 import { StatusBadge, VerifiedBadge, CategoryPill } from './Badges';
-import { ShareCampaignModal } from './ShareCampaignModal';
 import {
   formatDate,
   formatINR,
@@ -13,8 +12,6 @@ import {
 import { getDocumentUrl } from '../api/client';
 
 export function CampaignCard({ campaign, buttonVariant = 'orange', imageDocId = null }) {
-  const [showShareModal, setShowShareModal] = useState(false);
-  const canSharePublicly = Boolean(campaign.publicShareEnabled) && ['ACTIVE', 'COMPLETED', 'EXPIRED'].includes(campaign.status);
   const pct = getProgressPercent(campaign.reportedReceivedAmount, campaign.targetAmount);
   const resolvedImageId = imageDocId ?? campaign.imageDocId ?? null;
   const imgSrc = resolvedImageId
@@ -82,27 +79,14 @@ export function CampaignCard({ campaign, buttonVariant = 'orange', imageDocId = 
               <Users size={13} /> {campaign.supporterCount ?? 0}
             </span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {canSharePublicly && (
-              <button
-                type="button"
-                className="btn btn-outline btn-sm btn-rect"
-                title="Generate & share public campaign link"
-                onClick={() => setShowShareModal(true)}
-              >
-                <Share2 size={13} /> Share
-              </button>
-            )}
-            <Link
-              to={`/campaigns/${campaign.id}`}
-              className={`btn btn-sm btn-rect ${buttonVariant === 'navy' ? 'btn-navy' : 'btn-orange'}`}
-            >
-              View Details
-            </Link>
-          </div>
+          <Link
+            to={`/campaigns/${campaign.id}`}
+            className={`btn btn-sm btn-rect ${buttonVariant === 'navy' ? 'btn-navy' : 'btn-orange'}`}
+          >
+            View Details
+          </Link>
         </div>
       </div>
-      {showShareModal && <ShareCampaignModal campaign={campaign} onClose={() => setShowShareModal(false)} />}
     </article>
   );
 }
