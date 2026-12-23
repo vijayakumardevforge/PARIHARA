@@ -44,6 +44,7 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/campaigns/:id" element={<CampaignDetailsPage />} />
+          <Route path="/share/:ref" element={<CampaignDetailsPage />} />
 
           <Route
             path="/donor"

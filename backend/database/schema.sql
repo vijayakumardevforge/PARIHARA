@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS campaigns (
                                  'SUSPENDED', 'CANCELLED'
                              )),
     consent_share_details    BOOLEAN NOT NULL DEFAULT FALSE,
+    public_share_enabled     BOOLEAN NOT NULL DEFAULT FALSE,
     contact_phone            VARCHAR(30),
     contact_email            VARCHAR(180),
     bank_account_holder      VARCHAR(150),

@@ -27,8 +27,19 @@ public final class CampaignDtos {
             @Size(max = 50) String bankAccountNumber,
             @Size(max = 20) String bankIfsc,
             @Size(max = 150) String bankName,
-            @Size(max = 100) String upiId
-    ) {}
+            @Size(max = 100) String upiId,
+            Boolean publicShareEnabled
+    ) {
+        public CampaignCreateRequest(
+                Long categoryId, String title, String purpose, String description,
+                BigDecimal targetAmount, LocalDate deadline, boolean consentShareDetails,
+                String contactPhone, String contactEmail, String bankAccountHolder,
+                String bankAccountNumber, String bankIfsc, String bankName, String upiId
+        ) {
+            this(categoryId, title, purpose, description, targetAmount, deadline, consentShareDetails,
+                    contactPhone, contactEmail, bankAccountHolder, bankAccountNumber, bankIfsc, bankName, upiId, Boolean.FALSE);
+        }
+    }
 
     public record CampaignUpdateRequest(
             @NotNull Long categoryId,
@@ -44,10 +55,23 @@ public final class CampaignDtos {
             @Size(max = 50) String bankAccountNumber,
             @Size(max = 20) String bankIfsc,
             @Size(max = 150) String bankName,
-            @Size(max = 100) String upiId
-    ) {}
+            @Size(max = 100) String upiId,
+            Boolean publicShareEnabled
+    ) {
+        public CampaignUpdateRequest(
+                Long categoryId, String title, String purpose, String description,
+                BigDecimal targetAmount, LocalDate deadline, boolean consentShareDetails,
+                String contactPhone, String contactEmail, String bankAccountHolder,
+                String bankAccountNumber, String bankIfsc, String bankName, String upiId
+        ) {
+            this(categoryId, title, purpose, description, targetAmount, deadline, consentShareDetails,
+                    contactPhone, contactEmail, bankAccountHolder, bankAccountNumber, bankIfsc, bankName, upiId, null);
+        }
+    }
 
     public record ConsentRequest(boolean consentShareDetails) {}
+
+    public record PublicShareRequest(boolean publicShareEnabled) {}
 
     public enum AdminDecisionAction {
         APPROVE,
@@ -98,6 +122,7 @@ public final class CampaignDtos {
             LocalDate deadline,
             CampaignStatus status,
             boolean verified,
+            boolean publicShareEnabled,
             long supporterCount,
             Instant createdAt,
             Long imageDocId
@@ -120,6 +145,7 @@ public final class CampaignDtos {
             CampaignStatus status,
             boolean verified,
             boolean consentShareDetails,
+            boolean publicShareEnabled,
             long supporterCount,
             String adminRemarks,
             ConsentedSupportDetailsResponse directSupportDetails,

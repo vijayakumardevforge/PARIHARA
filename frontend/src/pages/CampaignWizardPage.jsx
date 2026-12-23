@@ -11,9 +11,10 @@ import {
   AlertTriangle,
   Send,
   Save,
+  Share2,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
-import { PrivateDocViewerModal } from '../components/Modal';
+import { Modal, PrivateDocViewerModal } from '../components/Modal';
 import { campaignApi, categoryApi } from '../api/services';
 import { getApiError, getFieldErrors } from '../api/client';
 import { getTodayLocalIso, getTomorrowIso } from '../utils/format';
@@ -47,6 +48,7 @@ export function CampaignWizardPage() {
   const [status, setStatus] = useState('DRAFT');
   const [docs, setDocs] = useState([]);
   const [viewingDoc, setViewingDoc] = useState(null);
+  const [showPublicLinkPrompt, setShowPublicLinkPrompt] = useState(false);
 
   const [form, setForm] = useState({
     categoryId: '',
@@ -56,6 +58,7 @@ export function CampaignWizardPage() {
     targetAmount: '',
     deadline: '',
     consentShareDetails: false,
+    publicShareEnabled: false,
     contactPhone: '',
     contactEmail: '',
     bankAccountHolder: '',
@@ -104,6 +107,7 @@ export function CampaignWizardPage() {
           targetAmount: String(detail.targetAmount || ''),
           deadline: detail.deadline || '',
           consentShareDetails: Boolean(detail.consentShareDetails),
+          publicShareEnabled: Boolean(detail.publicShareEnabled),
           contactPhone: ownerDetails.contactPhone || '',
           contactEmail: ownerDetails.contactEmail || '',
           bankAccountHolder: ownerDetails.bankAccountHolder || '',
@@ -144,7 +148,7 @@ export function CampaignWizardPage() {
     return Object.keys(errs).length === 0;
   };
 
-  const buildPayload = (overrideConsent = null) => ({
+  const buildPayload = (overrideConsent = null, overridePublicShare = null) => ({
     categoryId: Number(form.categoryId),
     title: form.title.trim(),
     purpose: form.purpose.trim(),
@@ -152,6 +156,7 @@ export function CampaignWizardPage() {
     targetAmount: Number(form.targetAmount),
     deadline: form.deadline,
     consentShareDetails: overrideConsent !== null ? Boolean(overrideConsent) : Boolean(form.consentShareDetails),
+    publicShareEnabled: overridePublicShare !== null ? Boolean(overridePublicShare) : Boolean(form.publicShareEnabled),
     contactPhone: form.contactPhone.trim() || null,
     contactEmail: form.contactEmail.trim() || null,
     bankAccountHolder: form.bankAccountHolder.trim() || null,
@@ -161,7 +166,7 @@ export function CampaignWizardPage() {
     upiId: form.upiId.trim() || null,
   });
 
-  const saveDraft = async (silent = false, overrideConsent = null) => {
+  const saveDraft = async (silent = false, overrideConsent = null, overridePublicShare = null) => {
     if (!validateBasicStep()) {
       setStep(1);
       return null;
@@ -172,9 +177,9 @@ export function CampaignWizardPage() {
     try {
       let saved;
       if (campaignId) {
-        saved = await campaignApi.update(campaignId, buildPayload(overrideConsent));
+        saved = await campaignApi.update(campaignId, buildPayload(overrideConsent, overridePublicShare));
       } else {
-        saved = await campaignApi.create(buildPayload(overrideConsent));
+        saved = await campaignApi.create(buildPayload(overrideConsent, overridePublicShare));
         setCampaignId(saved.id);
       }
       setStatus(saved.status);
@@ -241,25 +246,8 @@ export function CampaignWizardPage() {
     return hasContact && (hasBank || hasUpi);
   };
 
-  const handleSubmitForReview = async () => {
-    if (form.consentShareDetails && !hasConsentDetails()) {
-      setError('Please complete contact info and all bank details before enabling disclosure consent.');
-      return;
-    }
-    let consentToSave = form.consentShareDetails;
-    if (['DRAFT', 'CHANGES_REQUESTED'].includes(status) && !form.consentShareDetails) {
-      if (!hasConsentDetails()) {
-        setError('Please complete Contact info (Step 2) and Bank or UPI details (Step 3), then enable Sharing Consent below so Donors can support this campaign once approved.');
-        return;
-      }
-      const enableNow = window.confirm(
-        'Sharing Consent is currently OFF.\n\nWithout enabling it, Donors will see "Details Not Shared" and cannot view your bank/UPI details or log support claims even after Admin approval.\n\nClick OK to enable Sharing Consent and submit now, or Cancel to stay on Step 5.'
-      );
-      if (!enableNow) return;
-      consentToSave = true;
-      setField('consentShareDetails', true);
-    }
-    const saved = await saveDraft(true, consentToSave);
+  const finalizeSubmit = async (consentToSave, publicShareToSave) => {
+    const saved = await saveDraft(true, consentToSave, publicShareToSave);
     if (!saved) return;
     if (['DRAFT', 'CHANGES_REQUESTED'].includes(saved.status)) {
       const allDocs = docs.length > 0 ? docs : saved.documents || [];
@@ -281,6 +269,31 @@ export function CampaignWizardPage() {
     } else {
       navigate('/recipient');
     }
+  };
+
+  const handleSubmitForReview = async () => {
+    if (form.consentShareDetails && !hasConsentDetails()) {
+      setError('Please complete contact info and all bank details before enabling disclosure consent.');
+      return;
+    }
+    let consentToSave = form.consentShareDetails;
+    if (['DRAFT', 'CHANGES_REQUESTED'].includes(status) && !form.consentShareDetails) {
+      if (!hasConsentDetails()) {
+        setError('Please complete Contact info (Step 2) and Bank or UPI details (Step 3), then enable Sharing Consent below so Donors can support this campaign once approved.');
+        return;
+      }
+      const enableNow = window.confirm(
+        'Sharing Consent is currently OFF.\n\nWithout enabling it, Donors will see "Details Not Shared" and cannot view your bank/UPI details or log support claims even after Admin approval.\n\nClick OK to enable Sharing Consent and submit now, or Cancel to stay on Step 5.'
+      );
+      if (!enableNow) return;
+      consentToSave = true;
+      setField('consentShareDetails', true);
+    }
+    if (['DRAFT', 'CHANGES_REQUESTED'].includes(status) && !form.publicShareEnabled) {
+      setShowPublicLinkPrompt(true);
+      return;
+    }
+    await finalizeSubmit(consentToSave, form.publicShareEnabled);
   };
 
   if (loading) {
@@ -780,6 +793,35 @@ export function CampaignWizardPage() {
                 </div>
               )}
 
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 12,
+                  padding: 16,
+                  border: form.publicShareEnabled ? '1.5px solid var(--forest)' : '1.5px solid var(--border-strong)',
+                  borderRadius: 14,
+                  background: form.publicShareEnabled ? 'var(--sage-soft)' : '#fff',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={form.publicShareEnabled}
+                  onChange={(e) => setField('publicShareEnabled', e.target.checked)}
+                  style={{ marginTop: 3, width: 18, height: 18 }}
+                />
+                <div>
+                  <div style={{ fontWeight: 700, color: 'var(--navy)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Share2 size={15} /> Add Public Share Link to this Campaign
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                    When enabled, a <strong>Share</strong> button is added to this campaign section so any user
+                    can generate and open a public link to view this campaign.
+                  </div>
+                </div>
+              </label>
+
               <div className="card" style={{ padding: 16, background: 'var(--surface-alt)', fontSize: 13.5 }}>
                 <div style={{ fontWeight: 700, color: 'var(--navy)', marginBottom: 8 }}>Summary</div>
                 <div className="form-grid-2">
@@ -836,6 +878,41 @@ export function CampaignWizardPage() {
       </div>
 
       {viewingDoc && <PrivateDocViewerModal doc={viewingDoc} onClose={() => setViewingDoc(null)} />}
+      {showPublicLinkPrompt && (
+        <Modal title="Add Public Share Link?" onClose={() => setShowPublicLinkPrompt(false)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+              Do you want to add a <strong>Public Share Link</strong> to this campaign?
+              <br />
+              If you click <strong>OK, Add Public Link</strong>, a Share button will appear in this campaign
+              section so anyone can generate and open the public link to view your campaign.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-rect"
+                onClick={async () => {
+                  setShowPublicLinkPrompt(false);
+                  await finalizeSubmit(form.consentShareDetails, false);
+                }}
+              >
+                Skip (No Public Link)
+              </button>
+              <button
+                type="button"
+                className="btn btn-navy btn-rect"
+                onClick={async () => {
+                  setField('publicShareEnabled', true);
+                  setShowPublicLinkPrompt(false);
+                  await finalizeSubmit(form.consentShareDetails, true);
+                }}
+              >
+                <Share2 size={15} /> OK, Add Public Link
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

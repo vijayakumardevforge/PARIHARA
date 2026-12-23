@@ -506,7 +506,24 @@ class PariharaBackendIntegrationTest {
         mockMvc.perform(post("/api/campaigns/" + c1Id + "/publish")
                         .header("Authorization", "Bearer " + dualToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ACTIVE"));
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.publicShareEnabled").value(false));
+
+        String c1Ref = campaignRepository.findById(c1Id).orElseThrow().getUniqueRef();
+        mockMvc.perform(get("/api/campaigns/share/" + c1Ref))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/campaigns/" + c1Id + "/public-share")
+                        .header("Authorization", "Bearer " + dualToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"publicShareEnabled\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicShareEnabled").value(true));
+
+        mockMvc.perform(get("/api/campaigns/share/" + c1Ref))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(c1Id))
+                .andExpect(jsonPath("$.publicShareEnabled").value(true));
 
         // Backdate deadline in DB and invoke expiry check -> EXPIRED -> directSupportDetails hidden
         Campaign c1 = campaignRepository.findById(c1Id).orElseThrow();

@@ -19,6 +19,7 @@ export const categoryApi = {
 export const campaignApi = {
   searchPublic: (params = {}) => api.get('/api/campaigns', { params }).then((r) => r.data),
   getById: (id) => api.get(`/api/campaigns/${id}`).then((r) => r.data),
+  getByShareRef: (ref) => api.get(`/api/campaigns/share/${encodeURIComponent(ref)}`).then((r) => r.data),
   getMy: () => api.get('/api/campaigns/my').then((r) => r.data),
   getOwnerDetails: (id) => api.get(`/api/campaigns/${id}/owner-details`).then((r) => r.data),
   create: (data) => api.post('/api/campaigns', data).then((r) => r.data),
@@ -27,6 +28,8 @@ export const campaignApi = {
   publish: (id) => api.post(`/api/campaigns/${id}/publish`).then((r) => r.data),
   updateConsent: (id, consentShareDetails) =>
     api.patch(`/api/campaigns/${id}/consent`, { consentShareDetails }).then((r) => r.data),
+  updatePublicShare: (id, publicShareEnabled) =>
+    api.patch(`/api/campaigns/${id}/public-share`, { publicShareEnabled }).then((r) => r.data),
   cancel: (id) => api.post(`/api/campaigns/${id}/cancel`).then((r) => r.data),
   listDocuments: (id) => api.get(`/api/campaigns/${id}/documents`).then((r) => r.data),
   uploadDocument: (id, docType, file) => {

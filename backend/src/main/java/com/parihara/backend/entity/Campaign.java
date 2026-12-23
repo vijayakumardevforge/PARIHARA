@@ -51,6 +51,9 @@ public class Campaign {
     @Column(name = "consent_share_details", nullable = false)
     private boolean consentShareDetails = false;
 
+    @Column(name = "public_share_enabled", nullable = false)
+    private boolean publicShareEnabled = false;
+
     @Column(name = "contact_phone", length = 30)
     private String contactPhone;
 
@@ -123,6 +126,8 @@ public class Campaign {
     public void setStatus(CampaignStatus status) { this.status = status; }
     public boolean isConsentShareDetails() { return consentShareDetails; }
     public void setConsentShareDetails(boolean consentShareDetails) { this.consentShareDetails = consentShareDetails; }
+    public boolean isPublicShareEnabled() { return publicShareEnabled; }
+    public void setPublicShareEnabled(boolean publicShareEnabled) { this.publicShareEnabled = publicShareEnabled; }
     public String getContactPhone() { return contactPhone; }
     public void setContactPhone(String contactPhone) { this.contactPhone = contactPhone; }
     public String getContactEmail() { return contactEmail; }

@@ -18,11 +18,13 @@ import {
   Shield,
   Handshake,
   HeartHandshake,
+  Share2,
 } from 'lucide-react';
 import { DashboardShell } from '../components/DashboardShell';
 import { KpiStatCard } from '../components/KpiStatCard';
 import { StatusBadge } from '../components/Badges';
 import { Modal } from '../components/Modal';
+import { ShareCampaignModal } from '../components/ShareCampaignModal';
 import { useAuth } from '../context/AuthContext';
 import { campaignApi, recipientApi } from '../api/services';
 import { getApiError, getDocumentUrl } from '../api/client';
@@ -42,6 +44,8 @@ export function RecipientDashboard() {
   const [progressTarget, setProgressTarget] = useState(null);
   const [progressForm, setProgressForm] = useState({ amount: '', mode: 'INCREMENT', note: '' });
   const [savingProgress, setSavingProgress] = useState(false);
+  const [shareTarget, setShareTarget] = useState(null);
+  const [submitPromptTarget, setSubmitPromptTarget] = useState(null);
 
   const loadMy = async () => {
     setLoading(true);
@@ -403,11 +407,24 @@ export function RecipientDashboard() {
                                 <button
                                   type="button"
                                   className="btn btn-navy btn-sm btn-rect"
-                                  onClick={() =>
-                                    runAction(() => campaignApi.submit(c.id), `Submitted ${c.uniqueRef} for Admin review.`)
-                                  }
+                                  onClick={() => {
+                                    if (!c.publicShareEnabled) {
+                                      setSubmitPromptTarget(c);
+                                    } else {
+                                      runAction(() => campaignApi.submit(c.id), `Submitted ${c.uniqueRef} for Admin review.`);
+                                    }
+                                  }}
                                 >
                                   <Send size={13} /> Submit
+                                </button>
+                              )}
+                              {c.publicShareEnabled && !['REJECTED', 'CANCELLED'].includes(c.status) && (
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm btn-rect"
+                                  onClick={() => setShareTarget(c)}
+                                >
+                                  <Share2 size={13} /> Share
                                 </button>
                               )}
                               {canPublish && (
@@ -526,6 +543,49 @@ export function RecipientDashboard() {
           </form>
         </Modal>
       )}
+
+      {submitPromptTarget && (
+        <Modal title="Add Public Share Link?" onClose={() => setSubmitPromptTarget(null)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+              Do you want to add a <strong>Public Share Link</strong> to{' '}
+              <strong>{submitPromptTarget.title}</strong>?
+              <br />
+              If you click <strong>OK, Add Public Link</strong>, a Share button will appear in this campaign
+              section so anyone can generate and open the public link to view this campaign.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-rect"
+                onClick={() => {
+                  const target = submitPromptTarget;
+                  setSubmitPromptTarget(null);
+                  runAction(() => campaignApi.submit(target.id), `Submitted ${target.uniqueRef} for Admin review.`);
+                }}
+              >
+                Skip (No Public Link)
+              </button>
+              <button
+                type="button"
+                className="btn btn-navy btn-rect"
+                onClick={() => {
+                  const target = submitPromptTarget;
+                  setSubmitPromptTarget(null);
+                  runAction(async () => {
+                    await campaignApi.updatePublicShare(target.id, true);
+                    await campaignApi.submit(target.id);
+                  }, `Enabled public link & submitted ${target.uniqueRef} for Admin review.`);
+                }}
+              >
+                <Share2 size={15} /> OK, Add Public Link
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {shareTarget && <ShareCampaignModal campaign={shareTarget} onClose={() => setShareTarget(null)} />}
     </DashboardShell>
   );
 }

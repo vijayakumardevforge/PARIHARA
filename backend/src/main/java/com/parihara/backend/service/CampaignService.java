@@ -93,6 +93,7 @@ public class CampaignService {
         c.setDeadline(req.deadline());
         c.setStatus(CampaignStatus.DRAFT);
         c.setConsentShareDetails(req.consentShareDetails());
+        c.setPublicShareEnabled(Boolean.TRUE.equals(req.publicShareEnabled()));
         c.setContactPhone(trimOrNull(req.contactPhone()));
         c.setContactEmail(trimOrNull(req.contactEmail()));
         c.setBankAccountHolder(trimOrNull(req.bankAccountHolder()));
@@ -143,6 +144,9 @@ public class CampaignService {
         c.setTargetAmount(req.targetAmount());
         c.setDeadline(req.deadline());
         c.setConsentShareDetails(req.consentShareDetails());
+        if (req.publicShareEnabled() != null) {
+            c.setPublicShareEnabled(req.publicShareEnabled());
+        }
         c.setContactPhone(trimOrNull(req.contactPhone()));
         c.setContactEmail(trimOrNull(req.contactEmail()));
         c.setBankAccountHolder(trimOrNull(req.bankAccountHolder()));
@@ -232,6 +236,17 @@ public class CampaignService {
     }
 
     @Transactional
+    public CampaignDetailResponse updatePublicShare(User recipient, Long campaignId, PublicShareRequest req) {
+        Campaign c = findCampaignOrThrow(campaignId);
+        requireOwner(c, recipient);
+        c.setPublicShareEnabled(req.publicShareEnabled());
+        Campaign saved = campaignRepository.save(c);
+        auditService.record(recipient.getId(), "CAMPAIGN", saved.getId(), "PUBLIC_SHARE_UPDATE",
+                null, saved.getStatus().name(), "publicShareEnabled=" + req.publicShareEnabled());
+        return toDetailResponse(saved, recipient);
+    }
+
+    @Transactional
     public CampaignDetailResponse cancelCampaign(User actor, Long campaignId) {
         Campaign c = findCampaignOrThrow(campaignId);
         boolean isOwner = c.getRecipient().getId().equals(actor.getId());
@@ -286,6 +301,25 @@ public class CampaignService {
 
         if (!isPublic && !isOwner && !isAdmin) {
             throw new ForbiddenOperationException("This campaign is not publicly available");
+        }
+        return toDetailResponse(c, optionalViewer);
+    }
+
+    @Transactional
+    public CampaignDetailResponse getSharedCampaignByRef(String uniqueRef, User optionalViewer) {
+        Campaign c = campaignRepository.findByUniqueRefIgnoreCase(uniqueRef.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Campaign not found: " + uniqueRef));
+        expireIfOverdue(c);
+
+        boolean isPublic = PUBLIC_DISCOVERY_STATUSES.contains(c.getStatus());
+        boolean isOwner = optionalViewer != null && c.getRecipient().getId().equals(optionalViewer.getId());
+        boolean isAdmin = optionalViewer != null && optionalViewer.hasRole(RoleName.ADMIN);
+
+        if (!c.isPublicShareEnabled() && !isOwner && !isAdmin) {
+            throw new ForbiddenOperationException("Public share link is not enabled for this campaign");
+        }
+        if (!isPublic && !isOwner && !isAdmin) {
+            throw new ForbiddenOperationException("This campaign is not publicly available yet");
         }
         return toDetailResponse(c, optionalViewer);
     }
@@ -578,6 +612,7 @@ public class CampaignService {
                 c.getDeadline(),
                 c.getStatus(),
                 verified,
+                c.isPublicShareEnabled(),
                 supporters,
                 c.getCreatedAt(),
                 imageDocId
@@ -644,6 +679,7 @@ public class CampaignService {
                 c.getStatus(),
                 verified,
                 c.isConsentShareDetails(),
+                c.isPublicShareEnabled(),
                 supporters,
                 (isOwner || isAdmin) ? c.getAdminRemarks() : null,
                 directSupport,

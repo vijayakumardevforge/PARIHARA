@@ -16,10 +16,13 @@ import {
   Flag,
   IndianRupee,
   FileText,
+  Share2,
+  Globe,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { StatusBadge, VerifiedBadge, CategoryPill } from '../components/Badges';
 import { Modal, PrivateDocViewerModal } from '../components/Modal';
+import { ShareCampaignModal } from '../components/ShareCampaignModal';
 import { useAuth } from '../context/AuthContext';
 import { campaignApi } from '../api/services';
 import { fetchDocumentBlobUrl, getApiError, getDocumentUrl } from '../api/client';
@@ -32,7 +35,7 @@ import {
 } from '../utils/format';
 
 export function CampaignDetailsPage() {
-  const { id } = useParams();
+  const { id, ref } = useParams();
   const { isAuthenticated, user, hasRole, primaryDashboardPath } = useAuth();
 
   const [campaign, setCampaign] = useState(null);
@@ -57,6 +60,8 @@ export function CampaignDetailsPage() {
   const [reportSaving, setReportSaving] = useState(false);
 
   const [viewingDoc, setViewingDoc] = useState(null);
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [publicShareSaving, setPublicShareSaving] = useState(false);
   const [consentSaving, setConsentSaving] = useState(false);
   const [consentErr, setConsentErr] = useState('');
 
@@ -64,10 +69,8 @@ export function CampaignDetailsPage() {
     setLoading(true);
     setError('');
     try {
-      const [detail, ackList] = await Promise.all([
-        campaignApi.getById(id),
-        campaignApi.listAcknowledgements(id).catch(() => []),
-      ]);
+      const detail = ref ? await campaignApi.getByShareRef(ref) : await campaignApi.getById(id);
+      const ackList = await campaignApi.listAcknowledgements(detail.id).catch(() => []);
       setCampaign(detail);
       setAcks(ackList);
     } catch (err) {
@@ -79,7 +82,7 @@ export function CampaignDetailsPage() {
 
   useEffect(() => {
     loadData();
-  }, [id, isAuthenticated]);
+  }, [id, ref, isAuthenticated]);
 
   useEffect(() => {
     if (!campaign || !isAuthenticated) {
@@ -161,9 +164,10 @@ export function CampaignDetailsPage() {
       setAckMsg({ type: 'error', text: 'Enter an amount greater than 0.' });
       return;
     }
+    const activeCampaignId = campaign?.id || id;
     setAckSaving(true);
     try {
-      await campaignApi.recordAcknowledgement(id, {
+      await campaignApi.recordAcknowledgement(activeCampaignId, {
         amount: Number(ackForm.amount),
         acknowledgementNote: ackForm.acknowledgementNote.trim() || undefined,
       });
@@ -185,15 +189,29 @@ export function CampaignDetailsPage() {
   };
 
   const handleToggleConsent = async (nextConsent) => {
+    const activeCampaignId = campaign?.id || id;
     setConsentErr('');
     setConsentSaving(true);
     try {
-      await campaignApi.updateConsent(id, nextConsent);
+      await campaignApi.updateConsent(activeCampaignId, nextConsent);
       await loadData();
     } catch (err) {
       setConsentErr(getApiError(err, 'Unable to update sharing consent. Ensure contact and bank/UPI details are complete.'));
     } finally {
       setConsentSaving(false);
+    }
+  };
+
+  const handleTogglePublicShare = async (nextPublicShare) => {
+    const activeCampaignId = campaign?.id || id;
+    setPublicShareSaving(true);
+    try {
+      await campaignApi.updatePublicShare(activeCampaignId, nextPublicShare);
+      await loadData();
+    } catch (err) {
+      setConsentErr(getApiError(err, 'Unable to update public share link setting.'));
+    } finally {
+      setPublicShareSaving(false);
     }
   };
 
@@ -204,7 +222,7 @@ export function CampaignDetailsPage() {
     if (!window.confirm(promptMsg)) return;
     setClaimFeedback({ type: '', text: '' });
     try {
-      const res = await campaignApi.verifyAcknowledgement(id, item.id, confirmReceived);
+      const res = await campaignApi.verifyAcknowledgement(campaign?.id || id, item.id, confirmReceived);
       setClaimFeedback({ type: 'success', text: res.message });
       loadData();
     } catch (err) {
@@ -221,7 +239,7 @@ export function CampaignDetailsPage() {
     }
     setReportSaving(true);
     try {
-      await campaignApi.submitComplaint(id, {
+      await campaignApi.submitComplaint(campaign?.id || id, {
         reason: reportForm.reason.trim(),
         details: reportForm.details.trim(),
       });
@@ -376,13 +394,32 @@ export function CampaignDetailsPage() {
                 </p>
               </div>
 
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <CategoryPill name={campaign.categoryName} />
                 <StatusBadge status={campaign.status} />
                 {campaign.verified && (
                   <span className="badge badge-muted">
                     <ShieldCheck size={12} /> Admin Verified
                   </span>
+                )}
+                {campaign.publicShareEnabled && (['ACTIVE', 'COMPLETED', 'EXPIRED'].includes(campaign.status) || isOwner || hasRole('ADMIN')) && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm btn-rect"
+                    onClick={() => setShowShareModal(true)}
+                  >
+                    <Share2 size={14} /> Share Public Link
+                  </button>
+                )}
+                {isOwner && !['REJECTED', 'CANCELLED'].includes(campaign.status) && !campaign.publicShareEnabled && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm btn-rect"
+                    disabled={publicShareSaving}
+                    onClick={() => handleTogglePublicShare(true)}
+                  >
+                    <Globe size={14} /> {publicShareSaving ? 'Adding...' : 'Add Public Link'}
+                  </button>
                 )}
               </div>
 
@@ -969,6 +1006,7 @@ export function CampaignDetailsPage() {
         </Modal>
       )}
 
+      {showShareModal && <ShareCampaignModal campaign={campaign} onClose={() => setShowShareModal(false)} />}
       {viewingDoc && <PrivateDocViewerModal doc={viewingDoc} onClose={() => setViewingDoc(null)} />}
     </div>
   );

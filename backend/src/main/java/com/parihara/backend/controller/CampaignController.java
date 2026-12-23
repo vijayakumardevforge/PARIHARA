@@ -43,6 +43,12 @@ public class CampaignController {
         return ResponseEntity.ok(campaignService.getCampaignDetails(id, viewer));
     }
 
+    @GetMapping("/share/{ref}")
+    public ResponseEntity<CampaignDetailResponse> getSharedDetails(@PathVariable String ref) {
+        User viewer = currentUserProvider.getOptionalUser().orElse(null);
+        return ResponseEntity.ok(campaignService.getSharedCampaignByRef(ref, viewer));
+    }
+
     @GetMapping("/my")
     @PreAuthorize("hasRole('RECIPIENT')")
     public ResponseEntity<List<CampaignSummaryResponse>> getMyCampaigns() {
@@ -90,6 +96,13 @@ public class CampaignController {
     public ResponseEntity<CampaignDetailResponse> updateConsent(@PathVariable Long id, @Valid @RequestBody ConsentRequest req) {
         User recipient = currentUserProvider.requireCurrentUser();
         return ResponseEntity.ok(campaignService.updateConsent(recipient, id, req));
+    }
+
+    @PatchMapping("/{id:\\d+}/public-share")
+    @PreAuthorize("hasRole('RECIPIENT')")
+    public ResponseEntity<CampaignDetailResponse> updatePublicShare(@PathVariable Long id, @Valid @RequestBody PublicShareRequest req) {
+        User recipient = currentUserProvider.requireCurrentUser();
+        return ResponseEntity.ok(campaignService.updatePublicShare(recipient, id, req));
     }
 
     @PostMapping("/{id:\\d+}/cancel")

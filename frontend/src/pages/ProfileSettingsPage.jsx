@@ -1,14 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, User, Shield, AlertTriangle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, User, Shield } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
-import { authApi } from '../api/services';
 import { getApiError } from '../api/client';
 
 export function ProfileSettingsPage() {
-  const { user, updateRoles, logout, primaryDashboardPath, hasRole } = useAuth();
-  const navigate = useNavigate();
+  const { user, updateRoles, primaryDashboardPath, hasRole } = useAuth();
 
   const [donorOn, setDonorOn] = useState(hasRole('DONOR'));
   const [recipientOn, setRecipientOn] = useState(hasRole('RECIPIENT'));
@@ -38,17 +36,6 @@ export function ProfileSettingsPage() {
       setMsg({ type: 'error', text: getApiError(err) });
     } finally {
       setSavingRoles(false);
-    }
-  };
-
-  const handleDeactivate = async () => {
-    if (!window.confirm('Deactivate your account? You will be signed out immediately.')) return;
-    try {
-      await authApi.deactivate();
-      logout();
-      navigate('/login');
-    } catch (err) {
-      setMsg({ type: 'error', text: getApiError(err) });
     }
   };
 
@@ -100,7 +87,7 @@ export function ProfileSettingsPage() {
             </div>
             <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
               Administrator accounts are dedicated to platform governance and moderation. Self-service role
-              switching, deactivation, and deletion are disabled on Admin accounts to prevent accidental lockout.
+              switching is disabled on Admin accounts to prevent accidental lockout.
             </p>
           </div>
         ) : (
@@ -151,23 +138,6 @@ export function ProfileSettingsPage() {
               <button type="button" className="btn btn-navy btn-rect" onClick={handleSaveRoles} disabled={savingRoles}>
                 {savingRoles ? 'Saving...' : 'Save Roles'}
               </button>
-            </div>
-
-            {/* Account Status Control */}
-            <div className="card card-padded" style={{ borderColor: '#ebc0bc' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--red)', marginBottom: 8 }}>
-                <AlertTriangle size={18} />
-                <h2 style={{ margin: 0, fontSize: 18 }}>Account Deactivation</h2>
-              </div>
-              <p style={{ margin: '0 0 14px', fontSize: 13.5, color: 'var(--text-secondary)' }}>
-                Deactivation disables login immediately while keeping your campaign and audit records intact. Contact an Admin if you need reactivation later.
-              </p>
-
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-outline btn-sm btn-rect" onClick={handleDeactivate}>
-                  Deactivate Account
-                </button>
-              </div>
             </div>
           </>
         )}
