@@ -197,16 +197,21 @@ export function AdminDashboard() {
         adminApi.listComplaints({ page: compPage, size: 20 }),
         adminApi.auditLogs({ page: auditPage, size: 25 }),
       ]);
-      setStats(s);
-      setCampaigns(camps.content || []);
-      setCampMeta(camps.page || { number: campPage, totalPages: 1, totalElements: (camps.content || []).length });
-      setUsers(usrs.content || []);
-      setUserMeta(usrs.page || { number: userPage, totalPages: 1, totalElements: (usrs.content || []).length });
-      setCategories(cats || []);
-      setComplaints(comps.content || []);
-      setCompMeta(comps.page || { number: compPage, totalPages: 1, totalElements: (comps.content || []).length });
-      setAuditLogs(logs.content || []);
-      setAuditMeta(logs.page || { number: auditPage, totalPages: 1, totalElements: (logs.content || []).length });
+      const safeCamps = Array.isArray(camps?.content) ? camps.content : [];
+      const safeUsers = Array.isArray(usrs?.content) ? usrs.content : [];
+      const safeCats = Array.isArray(cats) ? cats : [];
+      const safeComps = Array.isArray(comps?.content) ? comps.content : [];
+      const safeLogs = Array.isArray(logs?.content) ? logs.content : [];
+      setStats(s && typeof s === 'object' ? s : null);
+      setCampaigns(safeCamps);
+      setCampMeta(camps?.page || { number: campPage, totalPages: 1, totalElements: safeCamps.length });
+      setUsers(safeUsers);
+      setUserMeta(usrs?.page || { number: userPage, totalPages: 1, totalElements: safeUsers.length });
+      setCategories(safeCats);
+      setComplaints(safeComps);
+      setCompMeta(comps?.page || { number: compPage, totalPages: 1, totalElements: safeComps.length });
+      setAuditLogs(safeLogs);
+      setAuditMeta(logs?.page || { number: auditPage, totalPages: 1, totalElements: safeLogs.length });
     } catch (err) {
       flash('error', getApiError(err));
     } finally {

@@ -33,9 +33,9 @@ export function NotificationsPage() {
     setError('');
     try {
       const res = await notificationApi.list({ page: 0, size: 50 });
-      setItems(res.items || []);
-      setUnread(res.unreadCount || 0);
-      setUnreadCount(res.unreadCount || 0);
+      setItems(Array.isArray(res?.items) ? res.items : []);
+      setUnread(res?.unreadCount || 0);
+      setUnreadCount(res?.unreadCount || 0);
     } catch (err) {
       setError(getApiError(err));
     } finally {

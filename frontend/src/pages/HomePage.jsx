@@ -31,7 +31,10 @@ export function HomePage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    categoryApi.listActive().then(setCategories).catch(() => {});
+    categoryApi
+      .listActive()
+      .then((res) => setCategories(Array.isArray(res) ? res : []))
+      .catch(() => setCategories([]));
   }, []);
 
   useEffect(() => {
@@ -48,11 +51,12 @@ export function HomePage() {
       })
       .then((res) => {
         if (!mounted) return;
-        setCampaigns(res.content || []);
+        const list = Array.isArray(res?.content) ? res.content : Array.isArray(res) ? res : [];
+        setCampaigns(list);
         setPageMeta({
-          number: res.page?.number ?? 0,
-          totalPages: res.page?.totalPages ?? 1,
-          totalElements: res.page?.totalElements ?? (res.content?.length || 0),
+          number: res?.page?.number ?? 0,
+          totalPages: res?.page?.totalPages ?? 1,
+          totalElements: res?.page?.totalElements ?? list.length,
         });
       })
       .catch((err) => {

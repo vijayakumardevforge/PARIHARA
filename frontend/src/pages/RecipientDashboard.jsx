@@ -50,8 +50,8 @@ export function RecipientDashboard() {
         campaignApi.getMy(),
         recipientApi.acknowledgements().catch(() => []),
       ]);
-      setCampaigns(list || []);
-      setClaims(claimList || []);
+      setCampaigns(Array.isArray(list) ? list : []);
+      setClaims(Array.isArray(claimList) ? claimList : []);
     } catch (err) {
       setFeedback({ type: 'error', text: getApiError(err) });
     } finally {

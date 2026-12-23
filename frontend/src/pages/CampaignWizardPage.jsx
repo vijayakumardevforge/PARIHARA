@@ -74,12 +74,16 @@ export function CampaignWizardPage() {
   const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
-    categoryApi.listActive().then((cats) => {
-      setCategories(cats || []);
-      if (!isEdit && cats?.length > 0) {
-        setForm((f) => ({ ...f, categoryId: f.categoryId || String(cats[0].id) }));
-      }
-    });
+    categoryApi
+      .listActive()
+      .then((cats) => {
+        const list = Array.isArray(cats) ? cats : [];
+        setCategories(list);
+        if (!isEdit && list.length > 0) {
+          setForm((f) => ({ ...f, categoryId: f.categoryId || String(list[0].id) }));
+        }
+      })
+      .catch(() => setCategories([]));
   }, [isEdit]);
 
   useEffect(() => {

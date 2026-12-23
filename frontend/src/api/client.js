@@ -1,6 +1,10 @@
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8085';
+const rawApiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8085').trim().replace(/\/+$/, '');
+const API_BASE =
+  rawApiBase && !/^https?:\/\//i.test(rawApiBase)
+    ? `https://${rawApiBase}`
+    : rawApiBase;
 
 export const TOKEN_KEY = 'parihara_token';
 export const USER_KEY = 'parihara_user';
@@ -53,7 +57,20 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    if (
+      res.config?.responseType !== 'blob' &&
+      typeof res.data === 'string' &&
+      res.data.trim().startsWith('<')
+    ) {
+      return Promise.reject(
+        new Error(
+          `Backend API returned HTML instead of JSON (${API_BASE}). Verify VITE_API_BASE_URL points to the parihara-api URL.`
+        )
+      );
+    }
+    return res;
+  },
   (err) => {
     if (err.response?.status === 401 && !err.config?.url?.includes('/api/auth/login')) {
       clearStoredAuth();
@@ -65,6 +82,9 @@ api.interceptors.response.use(
 
 export function getApiError(err, fallback = 'Something went wrong. Please try again.') {
   if (!err?.response) {
+    if (err?.message && err.message.startsWith('Backend API returned HTML')) {
+      return err.message;
+    }
     return `Cannot connect to the Parihara backend server (${API_BASE}). Make sure the Spring Boot server is running.`;
   }
   return err.response.data?.message || fallback;

@@ -46,7 +46,10 @@ export function DonorDashboard() {
   }, [location.state]);
 
   useEffect(() => {
-    categoryApi.listActive().then(setCategories).catch(() => {});
+    categoryApi
+      .listActive()
+      .then((res) => setCategories(Array.isArray(res) ? res : []))
+      .catch(() => setCategories([]));
   }, []);
 
   useEffect(() => {
@@ -66,16 +69,19 @@ export function DonorDashboard() {
     ])
       .then(([campRes, supRes, myList, claimsList]) => {
         if (!mounted) return;
-        const list = campRes.content || [];
+        const list = Array.isArray(campRes?.content) ? campRes.content : [];
+        const safeSup = Array.isArray(supRes) ? supRes : [];
+        const safeMy = Array.isArray(myList) ? myList : [];
+        const safeClaims = Array.isArray(claimsList) ? claimsList : [];
         setCampaigns(list);
         setPageMeta({
-          number: campRes.page?.number ?? page,
-          totalPages: campRes.page?.totalPages ?? 1,
-          totalElements: campRes.page?.totalElements ?? list.length,
+          number: campRes?.page?.number ?? page,
+          totalPages: campRes?.page?.totalPages ?? 1,
+          totalElements: campRes?.page?.totalElements ?? list.length,
         });
-        setSupported(supRes || []);
-        setMyCampaigns(myList || []);
-        setPendingClaimsCount((claimsList || []).filter((cl) => !cl.verified).length);
+        setSupported(safeSup);
+        setMyCampaigns(safeMy);
+        setPendingClaimsCount(safeClaims.filter((cl) => !cl.verified).length);
       })
       .finally(() => {
         if (mounted) setLoading(false);
