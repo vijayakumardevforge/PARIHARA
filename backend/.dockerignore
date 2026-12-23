@@ -1,0 +1,6 @@
+target/
+.idea/
+*.iml
+*.log
+.env
+src/main/resources/application-local.properties
