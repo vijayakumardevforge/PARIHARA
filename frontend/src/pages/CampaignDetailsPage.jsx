@@ -488,6 +488,41 @@ export function CampaignDetailsPage() {
                   </span>
                 </div>
               )}
+
+              {canRecordSupport && (
+                <div
+                  style={{
+                    marginTop: 4,
+                    padding: '14px 16px',
+                    borderRadius: 12,
+                    background: 'var(--cream)',
+                    border: '1px solid var(--border)',
+                    borderLeft: '4px solid var(--orange)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 14,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 210 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--forest)', marginBottom: 2 }}>
+                      Ready to Support Directly?
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                      Transfer externally via the Recipient&apos;s bank or UPI details on the right, then log your transfer note.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-orange btn-rect"
+                    style={{ fontWeight: 700, flexShrink: 0 }}
+                    onClick={() => setShowAckModal(true)}
+                  >
+                    <CheckCircle2 size={16} /> I Sent Money — Log Support Claim
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -840,31 +875,7 @@ export function CampaignDetailsPage() {
                 )}
             </div>
 
-            <div className="notice-info">
-              <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>{campaign.directSupportDisclaimer}</span>
-            </div>
-
-            {canRecordSupport ? (
-              <div className="card card-padded" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--navy)' }}>
-                  How Direct Support Works:
-                </div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  1. Check the <strong>Admin Verified</strong> badge and copy the Recipient&apos;s bank/UPI details above.
-                  <br />
-                  2. Send directly via your external bank/UPI app, then log your transfer note below.
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-navy btn-lg btn-rect btn-block"
-                  onClick={() => setShowAckModal(true)}
-                >
-                  I Sent Money — Log Support Claim
-                </button>
-              </div>
-            ) : (
-              isAuthenticated &&
+            {isAuthenticated &&
               hasRole('DONOR') &&
               !isOwner &&
               campaign.status === 'ACTIVE' &&
@@ -876,8 +887,7 @@ export function CampaignDetailsPage() {
                     claims cannot be logged.
                   </span>
                 </div>
-              )
-            )}
+              )}
 
             {isAuthenticated && !isOwner && !hasRole('DONOR') && !hasRole('ADMIN') && campaign.status === 'ACTIVE' && (
               <div className="notice-amber">
@@ -911,6 +921,11 @@ export function CampaignDetailsPage() {
                 Manage / Edit My Campaign
               </Link>
             )}
+
+            <div className="notice-info">
+              <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>{campaign.directSupportDisclaimer}</span>
+            </div>
           </aside>
         </div>
       </div>
