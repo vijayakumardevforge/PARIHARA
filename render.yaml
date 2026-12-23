@@ -21,6 +21,8 @@ services:
         value: admin@parihara.local
       - key: ADMIN_SEED_PASSWORD
         sync: false
+      - key: JPA_DDL_AUTO
+        value: none
 
   - type: web
     name: parihara-web

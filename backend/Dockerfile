@@ -15,4 +15,4 @@ WORKDIR /app
 COPY --from=builder /app/target/parihara-backend-0.1.0-SNAPSHOT.jar app.jar
 
 EXPOSE 8085
-ENTRYPOINT ["sh", "-c", "exec java -Dserver.port=${PORT:-8085} -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java -XX:+UseSerialGC -XX:MaxRAMPercentage=70.0 -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/urandom -Dserver.port=${PORT:-8085} -jar app.jar"]
