@@ -1,13 +1,18 @@
 package com.parihara.backend.controller;
 
 import com.parihara.backend.dto.CampaignDtos.*;
+import com.parihara.backend.entity.CampaignDocument;
 import com.parihara.backend.entity.User;
 import com.parihara.backend.entity.enums.CampaignStatus;
 import com.parihara.backend.security.CurrentUserProvider;
 import com.parihara.backend.service.CampaignService;
+import com.parihara.backend.service.DocumentService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -19,10 +24,16 @@ import java.util.List;
 public class CampaignController {
 
     private final CampaignService campaignService;
+    private final DocumentService documentService;
     private final CurrentUserProvider currentUserProvider;
 
-    public CampaignController(CampaignService campaignService, CurrentUserProvider currentUserProvider) {
+    public CampaignController(
+            CampaignService campaignService,
+            DocumentService documentService,
+            CurrentUserProvider currentUserProvider
+    ) {
         this.campaignService = campaignService;
+        this.documentService = documentService;
         this.currentUserProvider = currentUserProvider;
     }
 
@@ -47,6 +58,15 @@ public class CampaignController {
     public ResponseEntity<CampaignDetailResponse> getSharedDetails(@PathVariable String ref) {
         User viewer = currentUserProvider.getOptionalUser().orElse(null);
         return ResponseEntity.ok(campaignService.getSharedCampaignByRef(ref, viewer));
+    }
+
+    @GetMapping("/share/{ref}/upi-qr")
+    public ResponseEntity<byte[]> getSharedUpiQr(@PathVariable String ref) {
+        CampaignDocument doc = documentService.loadSharedUpiQr(ref);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(doc.getContentType()));
+        headers.setContentDisposition(ContentDisposition.inline().filename(doc.getFileName()).build());
+        return new ResponseEntity<>(doc.getFileData(), headers, HttpStatus.OK);
     }
 
     @GetMapping("/my")

@@ -98,6 +98,10 @@ export function getDocumentUrl(docId) {
   return `${API_BASE}/api/documents/${docId}`;
 }
 
+export function getSharedUpiQrUrl(ref) {
+  return `${API_BASE}/api/campaigns/share/${encodeURIComponent(ref)}/upi-qr`;
+}
+
 export async function fetchDocumentBlobUrl(docId) {
   const res = await api.get(`/api/documents/${docId}`, { responseType: 'blob' });
   return {

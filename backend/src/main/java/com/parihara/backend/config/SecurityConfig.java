@@ -56,7 +56,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/campaigns/my").hasRole("RECIPIENT")
-                        .requestMatchers(HttpMethod.GET, "/api/campaigns", "/api/campaigns/{id}", "/api/campaigns/share/{ref}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/campaigns", "/api/campaigns/{id}", "/api/campaigns/share/{ref}", "/api/campaigns/share/{ref}/upi-qr").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/campaigns/{id}/documents", "/api/campaigns/{id}/acknowledgements").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/documents/{docId}").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

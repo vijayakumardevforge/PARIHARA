@@ -520,10 +520,17 @@ class PariharaBackendIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.publicShareEnabled").value(true));
 
+        // Normal /api/campaigns/{id} stays triple-gated for logged-out visitors,
+        // while /api/campaigns/share/{ref} reveals directSupportDetails ONLY for this shared campaign
+        mockMvc.perform(get("/api/campaigns/" + c1Id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.directSupportDetails").value(nullValue()));
+
         mockMvc.perform(get("/api/campaigns/share/" + c1Ref))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(c1Id))
-                .andExpect(jsonPath("$.publicShareEnabled").value(true));
+                .andExpect(jsonPath("$.publicShareEnabled").value(true))
+                .andExpect(jsonPath("$.directSupportDetails.bankAccountNumber").value("9988776655"));
 
         // Backdate deadline in DB and invoke expiry check -> EXPIRED -> directSupportDetails hidden
         Campaign c1 = campaignRepository.findById(c1Id).orElseThrow();

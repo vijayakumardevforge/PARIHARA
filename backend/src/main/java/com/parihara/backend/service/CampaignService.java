@@ -321,7 +321,7 @@ public class CampaignService {
         if (!isPublic && !isOwner && !isAdmin) {
             throw new ForbiddenOperationException("This campaign is not publicly available yet");
         }
-        return toDetailResponse(c, optionalViewer);
+        return toDetailResponse(c, optionalViewer, c.isPublicShareEnabled());
     }
 
     @Transactional(readOnly = true)
@@ -620,6 +620,10 @@ public class CampaignService {
     }
 
     public CampaignDetailResponse toDetailResponse(Campaign c, User viewer) {
+        return toDetailResponse(c, viewer, false);
+    }
+
+    public CampaignDetailResponse toDetailResponse(Campaign c, User viewer, boolean allowSharedDirectDetails) {
         boolean isOwner = viewer != null && c.getRecipient().getId().equals(viewer.getId());
         boolean isAdmin = viewer != null && viewer.hasRole(RoleName.ADMIN);
         boolean verified = c.getStatus() == CampaignStatus.APPROVED
@@ -634,10 +638,13 @@ public class CampaignService {
                 .findFirst()
                 .orElse(null);
 
-        // Triple-Gate: Approved/Active campaign + Authenticated viewer + Recipient consent
+        // Triple-Gate: Approved/Active campaign + Recipient consent + (Authenticated viewer OR explicitly shared public link for this campaign)
+        boolean canViewDirectDetails = (c.getStatus() == CampaignStatus.APPROVED || c.getStatus() == CampaignStatus.ACTIVE)
+                && c.isConsentShareDetails()
+                && (viewer != null || (allowSharedDirectDetails && c.isPublicShareEnabled()));
+
         ConsentedSupportDetailsResponse directSupport = null;
-        if ((c.getStatus() == CampaignStatus.APPROVED || c.getStatus() == CampaignStatus.ACTIVE)
-                && viewer != null && c.isConsentShareDetails()) {
+        if (canViewDirectDetails) {
             directSupport = new ConsentedSupportDetailsResponse(
                     c.getContactPhone(),
                     c.getContactEmail(),

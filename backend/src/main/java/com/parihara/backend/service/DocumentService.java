@@ -143,4 +143,20 @@ public class DocumentService {
         }
         return doc;
     }
+
+    @Transactional(readOnly = true)
+    public CampaignDocument loadSharedUpiQr(String uniqueRef) {
+        Campaign c = campaignRepository.findByUniqueRefIgnoreCase(uniqueRef.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Campaign not found"));
+        boolean activeAndShared = c.isPublicShareEnabled()
+                && c.isConsentShareDetails()
+                && (c.getStatus() == CampaignStatus.APPROVED || c.getStatus() == CampaignStatus.ACTIVE);
+        if (!activeAndShared) {
+            throw new ForbiddenOperationException("Shared UPI QR code is not available for this campaign");
+        }
+        return documentRepository.findByCampaignIdAndDocTypeOrderByUploadedAtDesc(c.getId(), DocumentType.UPI_QR)
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("UPI QR code not found"));
+    }
 }

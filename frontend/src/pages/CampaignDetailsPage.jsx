@@ -18,6 +18,7 @@ import {
   FileText,
   Share2,
   Globe,
+  AlertTriangle,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { StatusBadge, VerifiedBadge, CategoryPill } from '../components/Badges';
@@ -25,7 +26,7 @@ import { Modal, PrivateDocViewerModal } from '../components/Modal';
 import { ShareCampaignModal } from '../components/ShareCampaignModal';
 import { useAuth } from '../context/AuthContext';
 import { campaignApi } from '../api/services';
-import { fetchDocumentBlobUrl, getApiError, getDocumentUrl } from '../api/client';
+import { fetchDocumentBlobUrl, getApiError, getDocumentUrl, getSharedUpiQrUrl } from '../api/client';
 import {
   formatDate,
   formatINR,
@@ -126,8 +127,12 @@ export function CampaignDetailsPage() {
 
   useEffect(() => {
     const qrDocId = campaign?.directSupportDetails?.upiQrDocId;
-    if (!qrDocId || !isAuthenticated) {
+    if (!qrDocId) {
       setUpiQrBlobUrl('');
+      return;
+    }
+    if (!isAuthenticated) {
+      setUpiQrBlobUrl(ref ? getSharedUpiQrUrl(ref) : '');
       return;
     }
     let mounted = true;
@@ -145,7 +150,7 @@ export function CampaignDetailsPage() {
       mounted = false;
       if (created) URL.revokeObjectURL(created);
     };
-  }, [campaign?.directSupportDetails?.upiQrDocId, isAuthenticated]);
+  }, [campaign?.directSupportDetails?.upiQrDocId, isAuthenticated, ref]);
 
   const handleCopy = (label, value) => {
     navigator.clipboard?.writeText(value);
@@ -644,6 +649,15 @@ export function CampaignDetailsPage() {
                       <span>Contact &amp; bank details are shared per the recipient&apos;s explicit consent.</span>
                     </div>
 
+                    <div className="notice-amber">
+                      <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                      <span>
+                        <strong>Warning — Do Not Misuse Details:</strong> Contact, bank, and UPI details are
+                        shared strictly for direct support toward this campaign only. Misusing, spamming,
+                        harvesting, or redistributing these details is strictly prohibited.
+                      </span>
+                    </div>
+
                     {isOwner && ['APPROVED', 'ACTIVE'].includes(campaign.status) && (
                       <>
                         <button
@@ -801,6 +815,20 @@ export function CampaignDetailsPage() {
                     Enable Donor role in Profile &amp; Roles
                   </Link>{' '}
                   to record an off-platform support acknowledgement.
+                </span>
+              </div>
+            )}
+
+            {!isAuthenticated && ref && support && (
+              <div className="notice-info">
+                <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  Viewing via a public campaign share link. Want to record your transfer acknowledgement on
+                  Parihara?{' '}
+                  <Link to="/login" style={{ fontWeight: 700, textDecoration: 'underline' }}>
+                    Login or Register as a Donor
+                  </Link>
+                  .
                 </span>
               </div>
             )}
